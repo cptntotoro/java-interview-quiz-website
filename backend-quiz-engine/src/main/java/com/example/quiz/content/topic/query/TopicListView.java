@@ -5,13 +5,14 @@ import java.util.UUID;
 /**
  * Модель из БД для списка тем
  *
- * @param uuid UUID темы
- * @param slug слаг
- * @param name название
+ * @param uuid        UUID темы
+ * @param slug        слаг
+ * @param name        название
  * @param description описание
- * @param parentUuid UUID родителя
- * @param status статус темы
- * @param sortOrder сортировка
+ * @param parentUuid  UUID родителя
+ * @param path        путь в дереве тем
+ * @param status      статус темы
+ * @param sortOrder   сортировка
  */
 public record TopicListView(
         UUID uuid,
@@ -19,6 +20,7 @@ public record TopicListView(
         String name,
         String description,
         UUID parentUuid,
+        String path,
         String status,
         Integer sortOrder
 ) {

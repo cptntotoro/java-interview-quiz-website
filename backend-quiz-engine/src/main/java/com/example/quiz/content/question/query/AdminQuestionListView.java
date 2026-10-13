@@ -6,7 +6,6 @@ import com.example.quiz.content.question.entity.QuestionType;
 import java.time.Instant;
 import java.util.UUID;
 
-
 /**
  * Модель вопроса для списка в админке
  *

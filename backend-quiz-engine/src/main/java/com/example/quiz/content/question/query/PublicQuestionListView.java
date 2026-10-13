@@ -5,7 +5,7 @@ import com.example.quiz.content.question.entity.QuestionType;
 import java.util.UUID;
 
 /**
- * Запрос на предпросмотр вопрооа (для списка)
+ * Запрос на предпросмотр вопроса (для списка)
  *
  * @param uuid      UUID вопроса
  * @param topicUuid UUID темы

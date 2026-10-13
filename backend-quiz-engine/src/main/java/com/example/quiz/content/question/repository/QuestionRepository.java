@@ -14,7 +14,7 @@ import java.util.UUID;
 public interface QuestionRepository extends JpaRepository<Question, UUID> {
 
     /**
-     * Проверить сущестование вопроса по слагу
+     * Проверить существование вопроса по слагу
      *
      * @param slug слаг
      * @return да / нет

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 public class AdminTopicQueryMapper {
 
     /**
-     * Преобразовать модель темы в DTO
+     * Смаппить модель темы в DTO
      *
      * @param view модель темы
      * @return DTO темы

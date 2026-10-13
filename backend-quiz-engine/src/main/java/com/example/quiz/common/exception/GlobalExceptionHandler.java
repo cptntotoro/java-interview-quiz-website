@@ -1,5 +1,6 @@
 package com.example.quiz.common.exception;
 
+import com.example.quiz.content.imports.exception.ExcelImportException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DuplicateSlugException.class)
     public ResponseEntity<ApiErrorResponse> handleDuplicateSlug(DuplicateSlugException exception) {
         return build(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(ExcelImportException.class)
+    public ResponseEntity<ApiErrorResponse> handleExcelImport(ExcelImportException exception) {
+        return build(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     private ResponseEntity<ApiErrorResponse> build(HttpStatus status, String message) {

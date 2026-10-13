@@ -12,6 +12,7 @@ import com.example.quiz.content.question.query.AdminQuestionDetailsView;
 import com.example.quiz.content.question.query.AdminQuestionListView;
 import com.example.quiz.content.question.query.QuestionSortField;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -47,7 +48,7 @@ public interface AdminQuestionService {
      * @param request данные вопросов
      * @return созданные вопросы
      */
-    java.util.List<Question> createBatch(AdminQuestionBatchCreateRequest request);
+    List<Question> createBatch(AdminQuestionBatchCreateRequest request);
 
     /**
      * Обновить вопрос
@@ -72,7 +73,7 @@ public interface AdminQuestionService {
      * @param request UUID вопросов
      * @return опубликованные вопросы
      */
-    java.util.List<Question> publishBatch(AdminQuestionBatchPublishRequest request);
+    List<Question> publishBatch(AdminQuestionBatchPublishRequest request);
 
     /**
      * Архивировать вопрос

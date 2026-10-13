@@ -34,6 +34,7 @@ public class PublicTopicQueryRepository {
                             name,
                             description,
                             parent_uuid,
+                            path,
                             status,
                             sort_order
                         FROM topic
@@ -46,6 +47,7 @@ public class PublicTopicQueryRepository {
                         rs.getString("name"),
                         rs.getString("description"),
                         rs.getObject("parent_uuid", UUID.class),
+                        rs.getString("path"),
                         rs.getString("status"),
                         rs.getInt("sort_order")
                 ))

@@ -30,12 +30,7 @@ public class AdminTopicQueryRepository {
      * @param direction направление сортировки
      * @return список тем
      */
-    public List<AdminTopicListView> find(
-            ContentStatus status,
-            int page,
-            int size,
-            SortDirection direction
-    ) {
+    public List<AdminTopicListView> find(ContentStatus status, int page, int size, SortDirection direction) {
         int offset = page * size;
         int queryLimit = size + 1;
 

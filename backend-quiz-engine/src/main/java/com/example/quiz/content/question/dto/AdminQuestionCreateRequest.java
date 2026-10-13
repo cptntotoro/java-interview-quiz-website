@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * DTO запроса на создание вопроса
  *
- * @param topicUuid       UUID топика
+ * @param topicUuid       UUID темы
  * @param slug            слаг
  * @param question        вопрос
  * @param referenceAnswer ответ

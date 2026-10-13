@@ -1,6 +1,7 @@
 package com.example.quiz.content.topic.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
@@ -16,6 +17,7 @@ import java.util.UUID;
 public record TopicCreateRequest(
 
         @NotBlank
+        @Pattern(regexp = "[a-z0-9_-]+", message = "слаг должен содержать только строчные буквы, цифры, дефис и подчёркивание")
         @Size(max = 150)
         String slug,
 

@@ -2,9 +2,7 @@ package com.example.quiz.content.question.entity;
 
 import com.example.quiz.content.common.ContentStatus;
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -17,6 +15,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "question")
 @NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Question {
 
     @Id

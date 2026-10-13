@@ -5,13 +5,13 @@ import java.util.UUID;
 /**
  * Модель темы из БД для детального просмотра темы
  *
- * @param uuid UUID темы
- * @param slug слаг
- * @param name название
+ * @param uuid        UUID темы
+ * @param slug        слаг
+ * @param name        название
  * @param description описание
- * @param parentUuid UUID родителя
- * @param status статус темы
- * @param sortOrder сортировка
+ * @param parentUuid  UUID родителя
+ * @param status      статус темы
+ * @param sortOrder   сортировка
  */
 public record TopicDetailsView(
         UUID uuid,

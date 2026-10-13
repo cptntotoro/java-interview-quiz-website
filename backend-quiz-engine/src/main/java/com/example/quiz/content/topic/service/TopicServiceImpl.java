@@ -2,7 +2,7 @@ package com.example.quiz.content.topic.service;
 
 import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.content.topic.entity.Topic;
-import com.example.quiz.content.topic.repository.TopicRepository;
+import com.example.quiz.content.topic.repository.JpaTopicRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
@@ -13,22 +13,25 @@ import java.util.stream.Collectors;
 @Service
 public class TopicServiceImpl implements TopicService {
 
-    private final TopicRepository topicRepository;
+    /**
+     * JPA репозиторий тем
+     */
+    private final JpaTopicRepository jpaTopicRepository;
 
-    public TopicServiceImpl(TopicRepository topicRepository) {
-        this.topicRepository = topicRepository;
+    public TopicServiceImpl(JpaTopicRepository jpaTopicRepository) {
+        this.jpaTopicRepository = jpaTopicRepository;
     }
 
     @Override
     public void validateExists(UUID uuid) {
-        if (!topicRepository.existsById(uuid)) {
+        if (!jpaTopicRepository.existsById(uuid)) {
             throw new TopicNotFoundException(uuid);
         }
     }
 
     @Override
     public void validateExists(Set<UUID> uuids) {
-        Set<UUID> existingUuids = topicRepository.findAllById(uuids).stream()
+        Set<UUID> existingUuids = jpaTopicRepository.findAllById(uuids).stream()
                 .map(Topic::getUuid)
                 .collect(Collectors.toSet());
 

@@ -17,7 +17,7 @@ public class PublicQuestionQueryMapper {
     /**
      * Смаппить предпросмотр вопроса (для списка) в DTO ответа
      *
-     * @param view запрос на предпросмотр вопрооа (для списка)
+     * @param view запрос на предпросмотр вопроса (для списка)
      * @return DTO ответа с предпросмотром вопроса (для списка)
      */
     public PublicQuestionListResponse toListResponse(PublicQuestionListView view) {
@@ -34,7 +34,7 @@ public class PublicQuestionQueryMapper {
     /**
      * Смаппить ответ с содержанием вопроса в DTO ответа
      *
-     * @param view модель публилчного содержания вопроса
+     * @param view модель публичного содержания вопроса
      * @return DTO ответа с содержанием вопроса
      */
     public AdminQuestionResponse toQuestionResponse(PublicQuestionDetailsView view) {

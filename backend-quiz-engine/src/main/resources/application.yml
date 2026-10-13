@@ -1,21 +1,113 @@
 spring:
 
+  servlet:
+    multipart:
+      max-request-size: 10MB
+      max-file-size: 10MB
+
   datasource:
     url: jdbc:postgresql://localhost:5433/quiz
     username: quiz
     password: quiz
+    hikari:
+      # Подробные логи пула для отладки «зависших» транзакций
+      pool-name: quiz-pool
 
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    show-sql: false
     properties:
       hibernate:
         jdbc:
           batch_size: 50
+        order_inserts: true
+        order_updates: true
+        type:
+          descriptor:
+            sql:
+              BasicBinder: TRACE
 
   flyway:
     enabled: true
+    validate-on-migrate: true
+    baseline-on-migrate: false
 
 server:
   port: 8080
+  tomcat:
+    accesslog:
+      enabled: true
+      directory: logs
+      prefix: access
+      suffix: .log
+      pattern: '%h %l %u %t "%r" %s %b %D ms'
+
+# ---------- ACTUATOR ----------
+management:
+  endpoints:
+    web:
+      exposure:
+        # Открыть только безопасные endpoints
+        include: health,info,metrics,cache
+  endpoint:
+    health:
+      show-details: when-authorized
+    metrics:
+      tags:
+        application: quiz-app
+    cache:
+      metrics-allowed: true
+
+# ---------- LOGGING ----------
+logging:
+  level:
+    root: INFO
+
+    com.example.quiz: DEBUG
+
+    org.springframework.web: INFO
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+    org.springframework.web.filter.CommonsRequestLoggingFilter: DEBUG
+
+    # Транзакции: видно BEGIN / COMMIT / ROLLBACK и какой бин открыл tx
+    org.springframework.transaction.interceptor: TRACE
+
+    # JDBC шаблоны / JdbcClient: какой SQL реально уходит в драйвер
+    org.springframework.jdbc.core: DEBUG
+    org.springframework.jdbc.core.JdbcTemplate: DEBUG
+    org.springframework.jdbc.core.StatementCreatorUtils: TRACE
+
+    # Hibernate / JPA
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE   # Hibernate 6.x
+
+    # Пул соединений HikariCP — предупреждения о долгих запросах/утечках
+    com.zaxxer.hikari: INFO
+    com.zaxxer.hikari.HikariConfig: DEBUG
+
+    # Flyway — что и когда применил
+    org.flywaydb: INFO
+
+    # PostgreSQL JDBC
+    org.postgresql: WARN
+    org.postgresql.jdbc: WARN
+    org.postgresql.core.v3.QueryExecutorImpl: WARN
+
+    com.example.quiz.content.imports: DEBUG
+
+# ---------- IMPORT JOB EXECUTOR ----------
+import:
+  job:
+    core-pool-size: 2
+    max-pool-size: 4
+    queue-capacity: 20
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+  file:
+    name: logs/quiz.log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 14

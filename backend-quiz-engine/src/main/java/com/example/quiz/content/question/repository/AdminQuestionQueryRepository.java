@@ -28,7 +28,7 @@ public class AdminQuestionQueryRepository {
     /**
      * Получить страницу вопросов для админки
      *
-     * @param levelId   дентификатор уровня
+     * @param levelId   идентификатор уровня
      * @param status    фильтр по статусу
      * @param page      номер страницы (0-based)
      * @param size      размер страницы + 1 запись
@@ -36,8 +36,8 @@ public class AdminQuestionQueryRepository {
      * @param direction направление сортировки
      * @return список вопросов
      */
-    public List<AdminQuestionListView> find(UUID topicUuid, Short levelId, ContentStatus status,
-                                            int page, int size, QuestionSortField sort, SortDirection direction) {
+    public List<AdminQuestionListView> find(UUID topicUuid, Short levelId, ContentStatus status, int page, int size,
+                                            QuestionSortField sort, SortDirection direction) {
 
         int offset = page * size;
         int queryLimit = size + 1;
@@ -73,16 +73,9 @@ public class AdminQuestionQueryRepository {
                 ORDER BY %s
                 LIMIT :limit
                 OFFSET :offset
-                """.formatted(
-                topicCondition,
-                levelCondition,
-                statusCondition,
-                orderBy
-        );
+                """.formatted(topicCondition, levelCondition, statusCondition, orderBy);
 
-        JdbcClient.StatementSpec query = jdbcClient.sql(sql)
-                .param("limit", queryLimit)
-                .param("offset", offset);
+        JdbcClient.StatementSpec query = jdbcClient.sql(sql).param("limit", queryLimit).param("offset", offset);
 
         if (topicUuid != null) {
             query = query.param("topicUuid", topicUuid);
@@ -96,8 +89,7 @@ public class AdminQuestionQueryRepository {
             query = query.param("status", status.name());
         }
 
-        return query
-                .query((rs, rowNum) -> new AdminQuestionListView(
+        return query.query((rs, rowNum) -> new AdminQuestionListView(
                         rs.getObject("uuid", UUID.class),
                         rs.getObject("topic_uuid", UUID.class),
                         rs.getString("topic_slug"),
@@ -108,8 +100,8 @@ public class AdminQuestionQueryRepository {
                         ContentStatus.valueOf(rs.getString("status")),
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("updated_at").toInstant()
-                ))
-                .list();
+                )
+        ).list();
     }
 
     /**
@@ -139,20 +131,21 @@ public class AdminQuestionQueryRepository {
                         WHERE q.uuid = :uuid
                         """)
                 .param("uuid", uuid)
-                .query((rs, rowNum) -> new AdminQuestionDetailsView(
-                        rs.getObject("uuid", UUID.class),
-                        rs.getObject("topic_uuid", UUID.class),
-                        rs.getString("topic_slug"),
-                        rs.getString("slug"),
-                        rs.getString("question"),
-                        rs.getString("reference_answer"),
-                        rs.getString("explanation"),
-                        QuestionType.valueOf(rs.getString("question_type")),
-                        rs.getObject("level_id", Short.class),                        ContentStatus.valueOf(rs.getString("status")),
-                        rs.getTimestamp("created_at").toInstant(),
-                        rs.getTimestamp("updated_at").toInstant(),
-                        rs.getTimestamp("published_at") == null ? null : rs.getTimestamp("published_at").toInstant()
-                ))
-                .optional();
+                .query(
+                        (rs, rowNum) -> new AdminQuestionDetailsView(rs.getObject("uuid", UUID.class),
+                                rs.getObject("topic_uuid", UUID.class),
+                                rs.getString("topic_slug"),
+                                rs.getString("slug"),
+                                rs.getString("question"),
+                                rs.getString("reference_answer"),
+                                rs.getString("explanation"),
+                                QuestionType.valueOf(rs.getString("question_type")),
+                                rs.getObject("level_id", Short.class),
+                                ContentStatus.valueOf(rs.getString("status")),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant(),
+                                rs.getTimestamp("published_at") == null ? null : rs.getTimestamp("published_at").toInstant()
+                        )
+                ).optional();
     }
 }

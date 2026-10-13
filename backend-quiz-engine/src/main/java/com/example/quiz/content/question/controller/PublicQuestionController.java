@@ -11,9 +11,6 @@ import com.example.quiz.content.question.query.QuestionSortField;
 import com.example.quiz.content.question.service.PublicQuestionService;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * Публичный API вопросов
- */
 @RestController
 @RequestMapping("/api/v1/public/questions")
 public class PublicQuestionController {

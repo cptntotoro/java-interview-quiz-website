@@ -1,0 +1,60 @@
+package com.example.quiz.content.question.repository;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Репозиторий уровней вопросов
+ */
+@Repository
+public class QuestionLevelRepository {
+
+    private final JdbcClient jdbcClient;
+
+    /**
+     * Конструирует репозиторий уровней вопросов.
+     *
+     * @param jdbcClient клиент для JDBC-запросов
+     */
+    public QuestionLevelRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /**
+     * Получить идентификаторы уровней по кодам
+     *
+     * @param codes коды уровней
+     * @return соответствие кода и идентификатора
+     */
+    public Map<String, Short> findIdsByCode(Collection<String> codes) {
+        if (codes.isEmpty()) {
+            return Map.of();
+        }
+
+        String sql = """
+                select code, id
+                from question_level
+                where code in (:codes)
+                  and active = true
+                """;
+
+        return jdbcClient.sql(sql)
+                .param("codes", codes)
+                .query((rs, rowNum) ->
+                        Map.entry(
+                                rs.getString("code"),
+                                rs.getShort("id")
+                        )
+                )
+                .list()
+                .stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue
+                ));
+    }
+}

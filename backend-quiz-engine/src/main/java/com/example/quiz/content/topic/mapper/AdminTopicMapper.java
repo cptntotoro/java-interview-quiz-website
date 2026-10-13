@@ -17,14 +17,15 @@ public class AdminTopicMapper {
      * @return DTO ответа темы для админки
      */
     public AdminTopicResponse toResponse(Topic topic) {
-        return new AdminTopicResponse(
-                topic.getUuid(),
-                topic.getSlug(),
-                topic.getName(),
-                topic.getDescription(),
-                topic.getParentUuid(),
-                topic.getStatus(),
-                topic.getSortOrder()
-        );
+        return AdminTopicResponse.builder()
+                .uuid(topic.getUuid())
+                .slug(topic.getSlug())
+                .name(topic.getName())
+                .description(topic.getDescription())
+                .path(topic.getPath())
+                .parentUuid(topic.getParentUuid())
+                .status(topic.getStatus())
+                .sortOrder(topic.getSortOrder())
+                .build();
     }
 }

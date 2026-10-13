@@ -10,8 +10,8 @@ import java.util.UUID;
 /**
  * DTO ответа с полным вопросом
  *
- * @param uuid
- * @param topicUuid
+ * @param uuid            UUID вопроса
+ * @param topicUuid       UUID темы
  * @param slug            слаг
  * @param question        вопрос
  * @param referenceAnswer ответ

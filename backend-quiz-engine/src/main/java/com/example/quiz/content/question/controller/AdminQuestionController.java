@@ -16,9 +16,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Админка вопросов
- */
 @RestController
 @RequestMapping("/api/v1/admin/questions")
 public class AdminQuestionController {
