@@ -93,7 +93,6 @@ public class TopicImportBatchProcessor {
         topic.setSortOrder(row.sortOrder() != null ? row.sortOrder() : 0);
         topic.setCreatedAt(now);
         topic.setUpdatedAt(now);
-        calculatePath(topic, parentUuid);
 
         return topic;
     }
@@ -118,21 +117,6 @@ public class TopicImportBatchProcessor {
         }
 
         return parentUuids.get(row.parentSlug());
-    }
-
-    /**
-     * Рассчитать path на основе parent.path + slug
-     */
-    private void calculatePath(Topic topic, UUID parentUuid) {
-        if (parentUuid == null) {
-            // Корневая тема: path = '/' + slug
-            topic.setPath("/" + topic.getSlug());
-        } else {
-            // Дочерняя тема: path = parent.path + '/' + slug
-            Topic parent = jpaTopicRepository.findById(parentUuid)
-                    .orElseThrow(() -> new IllegalStateException("Родительская тема не найдена: " + parentUuid));
-            topic.setPath(parent.getPath() + "/" + topic.getSlug());
-        }
     }
 
     private ImportError buildError(TopicImportRow row, String message) {

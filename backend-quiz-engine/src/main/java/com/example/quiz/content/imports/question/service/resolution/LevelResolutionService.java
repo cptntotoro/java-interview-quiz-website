@@ -22,7 +22,7 @@ public class LevelResolutionService {
     private final QuestionLevelRepository levelRepository;
 
     public LevelResolutionService(QuestionLevelRepository levelRepository) {
-        this.levelQueryRepository = levelQueryRepository;
+        this.levelRepository = levelRepository;
     }
 
     /**

@@ -2,7 +2,9 @@ package com.example.quiz.content.topic.repository;
 
 import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.entity.Topic;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,6 +32,15 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
     Optional<Topic> findBySlug(String slug);
 
     /**
+     * Найти UUID темы по слагу без загрузки сущности
+     *
+     * @param slug слаг
+     * @return UUID темы, если найдена
+     */
+    @Query("SELECT t.uuid FROM Topic t WHERE t.slug = :slug")
+    Optional<UUID> findUuidBySlug(@Param("slug") String slug);
+
+    /**
      * Получить список уже существующих слагов из коллекции
      *
      * @param slugs коллекция слагов для проверки
@@ -40,83 +51,72 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
             FROM Topic t
             WHERE t.slug IN :slugs
             """)
-    Set<String> findExistingSlugs(Collection<String> slugs);
+    Set<String> findExistingSlugs(@Param("slugs") Collection<String> slugs);
 
     /**
-     * Найти все опубликованные дочерние темы (включая вложенные)
+     * Получить UUID существующих тем без загрузки сущностей
      *
-     * @param path путь к родительской теме (например, '/java')
-     * @return все дочерние темы (не включая саму тему с указанным path)
+     * @param uuids коллекция UUID для проверки
+     * @return UUID, которые существуют в базе
      */
     @Query("""
-            SELECT t FROM Topic t
-            WHERE t.path LIKE :path || '/%'
-              AND t.status = :status
-            ORDER BY t.sortOrder, t.uuid
+            SELECT t.uuid
+            FROM Topic t
+            WHERE t.uuid IN :uuids
             """)
-    List<Topic> findChildrenByPath(@Param("path") String path, @Param("status") ContentStatus status);
+    List<UUID> findExistingUuids(@Param("uuids") Collection<UUID> uuids);
 
     /**
-     * Найти тему по пути в дереве
+     * Загрузить тему с пессимистичной блокировкой (для перемещения в иерархии)
      *
-     * @param path путь к теме (например, '/java/collections')
+     * @param uuid UUID темы
      * @return тема, если найдена
      */
-    Optional<Topic> findByPath(String path);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Topic t WHERE t.uuid = :uuid")
+    Optional<Topic> findByUuidForUpdate(@Param("uuid") UUID uuid);
 
     /**
-     * Найти все опубликованные темы на уровне childrenPath
+     * Прямые дочерние темы, отсортированные по порядку и UUID
      *
-     * @param parentPath путь к родительской теме (например, '/java')
-     * @return дочерние темы первого уровня (не включая вложенные)
+     * @param parentUuid UUID родителя
+     * @return дочерние темы
      */
-    @Query("""
-            SELECT t FROM Topic t
-            WHERE t.path LIKE :parentPath || '/%'
-              AND t.path NOT LIKE '%/%/%'
-              AND t.status = :status
-            ORDER BY t.sortOrder, t.uuid
-            """)
-    // TODO
-    List<Topic> findDirectChildrenByPath(@Param("parentPath") String parentPath, @Param("status") ContentStatus status);
+    List<Topic> findByParentUuidOrderBySortOrderAscUuidAsc(UUID parentUuid);
 
     /**
-     * Получить все опубликованные темы с depth (для построения дерева)
-     *
-     * @return все темы, отсортированные по depth, sort_order, uuid
-     */
-    @Query("""
-            SELECT t.uuid, t.slug, t.name, t.description, t.path, t.status, t.sortOrder
-            FROM topic t
-            WHERE t.status = 'PUBLISHED'
-            ORDER BY t.path
-            """)
-    // TODO
-    List<Object[]> findAllPublishedWithDepth();
-
-    /**
-     * Найти все темы по статусу, отсортированные по path
+     * Все темы по статусу в стабильном порядке
      *
      * @param status статус тем
-     * @return все темы с указанным статусом
+     * @return темы с указанным статусом
      */
-    List<Topic> findAllByStatusOrderByPath(ContentStatus status);
+    List<Topic> findAllByStatusOrderBySortOrderAscUuidAsc(ContentStatus status);
 
     /**
-     * Подсчитать количество вопросов для каждой темы (через JOIN с question)
+     * Подсчитать количество вопросов для каждой темы
      *
-     * <p>Возвращает мапу topic_uuid - questionCount.
-     * Включает все темы, даже те у которых 0 вопросов.
+     * <p>Возвращает мапу topic_uuid - questionCount. Темы без вопросов в мапу не попадают,
+     * вызывающая сторона подставляет 0. Учитываются вопросы всех статусов (админское дерево).
      *
      * @param topicUuids коллекция UUID тем
      * @return мапа UUID темы - количество вопросов
      */
+    default Map<UUID, Long> countQuestionsByTopicUuids(Collection<UUID> topicUuids) {
+        if (topicUuids.isEmpty()) {
+            return Map.of();
+        }
+
+        return countQuestionsByTopicUuidsRaw(topicUuids).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        row -> (UUID) row[0],
+                        row -> (Long) row[1]));
+    }
+
     @Query("""
-            SELECT t.uuid, COUNT(q.uuid)
-            FROM Topic t
-            LEFT JOIN Question q ON q.topicUuid = t.uuid
-            WHERE t.uuid IN :topicUuids
-            GROUP BY t.uuid
+            SELECT q.topicUuid, COUNT(q.uuid)
+            FROM Question q
+            WHERE q.topicUuid IN :topicUuids
+            GROUP BY q.topicUuid
             """)
-    Map<UUID, Long> countQuestionsByTopicUuids(@Param("topicUuids") Collection<UUID> topicUuids);
+    List<Object[]> countQuestionsByTopicUuidsRaw(@Param("topicUuids") Collection<UUID> topicUuids);
 }

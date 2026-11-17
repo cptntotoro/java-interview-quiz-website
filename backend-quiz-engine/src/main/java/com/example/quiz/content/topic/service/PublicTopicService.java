@@ -32,9 +32,4 @@ public interface PublicTopicService {
      * @return корневые узлы дерева опубликованных тем
      */
     List<PublicTopicTreeNode> getTree();
-
-    /**
-     * Очистить кэш дерева тем
-     */
-    void invalidateTreeCache();
 }

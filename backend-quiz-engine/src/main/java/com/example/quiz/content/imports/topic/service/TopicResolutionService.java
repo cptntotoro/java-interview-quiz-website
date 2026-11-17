@@ -2,7 +2,7 @@ package com.example.quiz.content.imports.topic.service;
 
 import com.example.quiz.content.imports.dto.ExcelReadResult;
 import com.example.quiz.content.imports.question.model.QuestionImportRow;
-import com.example.quiz.content.topic.repository.TopicSlugRepository;
+import com.example.quiz.content.topic.service.TopicService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -18,29 +18,23 @@ import java.util.UUID;
 public class TopicResolutionService {
 
     /**
-     * Репозиторий для поиска тем по slug
+     * Общий сервис тем
      */
-    private final TopicSlugRepository topicSlugRepository;
+    private final TopicService topicService;
 
-    public TopicResolutionService(TopicSlugRepository topicSlugRepository) {
-        this.topicSlugRepository = topicSlugRepository;
+    public TopicResolutionService(TopicService topicService) {
+        this.topicService = topicService;
     }
 
     /**
      * Получить соответствие "slug темы - UUID"
-     *
-     * <p>Собирает slug из:
-     * <ul>
-     *   <li>Имён валидных листов Excel</li>
-     *   <li>Поля topicSlug всех строк импорта</li>
-     * </ul>
      *
      * @param readResult результат чтения Excel
      * @return мапа соответствия "slug темы - UUID"
      */
     public Map<String, UUID> resolveTopicUuids(ExcelReadResult<QuestionImportRow> readResult) {
         Set<String> topicSlugs = collectTopicSlugs(readResult);
-        Map<String, UUID> topicUuids = topicSlugRepository.findUuidsBySlug(topicSlugs);
+        Map<String, UUID> topicUuids = topicService.resolveSlugToUuidMap(topicSlugs);
         log.debug("TopicResolutionService: найдено {} тем из {} slug", topicUuids.size(), topicSlugs.size());
         return topicUuids;
     }

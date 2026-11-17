@@ -7,10 +7,10 @@
 ## 🚀 Основные фичи
 
 ### Темы (Topics)
-- **Иерархическая структура** — неограниченная вложенность через materialized path (`/java/core/oop`)
+- **Иерархическая структура** — неограниченная вложенность, хранится в closure-таблице `topic_path_map`
 - **Статусы контента** — `DRAFT → PUBLISHED → ARCHIVED`
 - **Дерево тем** — `GET /api/v1/admin/topics/tree?status=PUBLISHED` и `GET /api/v1/public/topics/tree`
-- **Кэширование** — Caffeine cache с TTL 10 минут, auto-invalidation при изменениях
+- **Кэширование** — Caffeine cache с TTL 10 минут, инвалидация после коммита изменений
 - **Batch create** — массовое создание до 100 тем за запрос
 
 ### Вопросы (Questions)
@@ -56,17 +56,29 @@ docker-compose up -d
 
 ### 2. Миграции БД
 
+Flyway применяет миграции автоматически при запуске приложения. Вручную запускать
+`mvn flyway:migrate` не нужно — Maven-плагин Flyway в проекте не подключён.
+
+Миграции находятся в `src/main/resources/db/migration/` и полностью пересоздают схему
+с нуля:
+
+- `V1` — таблица тем;
+- `V2` — closure-таблица иерархии `topic_path_map` и триггеры её поддержки;
+- `V3` — справочник уровней сложности;
+- `V4` — вопросы;
+- `V5` — структура вопросов (варианты, пары, порядок).
+
+Полный сброс локальной БД (удаляет все данные):
+
 ```bash
-mvn flyway:migrate
+docker-compose down -v
+docker-compose up -d
 ```
 
-Миграции находятся в `src/main/resources/db/migration/`:
-- `V1` — тема с materialized path
-- `V2` — уровни вопросов
-- `V3` — вопросы
-- `V4` — варианты ответов
-- `V5` — демо-данные
-- `V6` — CTE view для дерева тем
+При старте приложения схема будет создана заново.
+
+Если БД уже существует и содержит старую `flyway_schema_history`, её нужно один раз
+пересоздать: набор миграций полностью переписан и проверки контрольных сумм не пройдут.
 
 ### 3. Запуск приложения
 
@@ -87,12 +99,16 @@ mvn spring-boot:run
 
 | Method | Path | Описание |
 |--------|------|----------|
-| `GET` | `/topics` | Список всех опубликованных тем |
-| `GET` | `/topics/{slug}` | Тема по слагу |
-| `GET` | `/topics/tree` | **Дерево тем для навигации** |
+| `GET` | `/topics` | Все опубликованные темы без пагинации, с `questionCount` |
+| `GET` | `/topics/{slug}` | Тема по слагу (для breadcrumb), с `questionCount` |
+| `GET` | `/topics/tree` | **Дерево тем для навигации без пагинации** |
 | `GET` | `/questions` | Список вопросов |
 | `GET` | `/questions/{slug}` | Вопрос по слагу |
-| `GET` | `/questions/by-topic/{topicSlug}` | Вопросы по теме |
+| `GET` | `/questions/{slug}/answer` | Эталонный ответ и объяснение |
+| `GET` | `/questions/topics/{topicSlug}/questions` | Вопросы выбранной темы с пагинацией |
+
+`questionCount` в публичном API — количество опубликованных вопросов **непосредственно в теме**.
+В админском дереве (`/api/v1/admin/topics/tree`) счётчик включает всё поддерево.
 
 ### Админ API (`/api/v1/admin/`)
 
@@ -104,8 +120,8 @@ mvn spring-boot:run
 | `PUT` | `/topics/{uuid}` | Обновить тему |
 | `PATCH` | `/topics/{uuid}/publish` | Опубликовать |
 | `PATCH` | `/topics/{uuid}/archive` | Архивировать |
-| `GET` | `/topics/{path}` | Тема по path |
-| `GET` | `/topics/{path}/children` | Дочерние темы |
+| `GET` | `/topics/{uuid}` | Тема по UUID |
+| `GET` | `/topics/{uuid}/children` | Прямые дочерние темы |
 | `GET` | `/topics/tree?status=` | **Полное дерево тем** |
 | `POST` | `/questions/import` | Импорт вопросов из XML |
 
@@ -148,63 +164,57 @@ curl http://localhost:8080/actuator/metrics
 
 ---
 
-## ⚙️ Конфигурация
+## 🧪 Тесты
 
-### application.yml
+Тесты интеграционные и работают против PostgreSQL (`@SpringBootTest` + Flyway).
 
-```yaml
-# База данных
-spring.datasource.url=jdbc:postgresql://localhost:5433/quiz
-spring.datasource.username=quiz
-spring.datasource.password=quiz
+### Вариант 1. В Docker 
 
-# JPA batch
-spring.jpa.properties.hibernate.jdbc.batch_size=50
-spring.jpa.properties.hibernate.order_inserts=true
-spring.jpa.properties.hibernate.order_updates=true
+```
+cd backend-quiz-engine
 
-# Кэш (Caffeine)
-management.endpoint.cache.metrics-allowed=true
+# прогнать все тесты (test_db поднимется как зависимость)
+docker compose --profile test run --rm test
 
-# Actuator
-management.endpoints.web.exposure.include=health,info,metrics,cache
+# остановить и удалить тестовую БД вместе с данными
+docker compose --profile test down -v
+```
+
+### Вариант 2. Локальный PostgreSQL
+
+```powershell
+# создать пустую БД quiz_test (один раз)
+# Flyway применит миграции при старте тестов
+$env:TEST_DATASOURCE_URL = "jdbc:postgresql://localhost:5432/quiz_test"
+
+# все тесты
+mvn test
+
+# отдельный класс
+mvn test "-Dtest=AdminTopicServiceTest"
 ```
 
 ---
 
 ## 🔑 Ключевые решения
 
-### Materialized Path
-- `path = '/java/core/oop'` — быстрый поиск всех потомков
-- `LIKE '/java/%'` — O(log n) через индекс
-- `depth = split(path).length - 1` — глубина без рекурсии
+### Closure Table
+- Иерархия хранится в `topic_path_map` (`ancestor_uuid`, `descendant_uuid`, `depth`)
+- `topic.parent_uuid` — только денормализованный указатель на прямого родителя
+- Триггер БД поддерживает связи при insert/update и переносит всё поддерево при смене родителя
+- Поиск потомков/предков — один запрос по индексу, без рекурсии в приложении
+- Циклы запрещены на уровне БД (`ERRCODE 23514`), плюс `CHECK` запрещает тему быть своим родителем
 
 ### Кэширование
 - **Caffeine** — in-memory cache, 50 записей, TTL 10 мин
-- **Ключи**: `public:PUBLISHED`, `admin:PUBLISHED`, `admin:ARCHIVED`
-- **Invalidation**: при create/update/publish/archive тем
+- **Ключи**: `public:PUBLISHED`, `admin:DRAFT`, `admin:PUBLISHED`, `admin:ARCHIVED`
+- **Invalidation**: после коммита транзакций create/update/publish/archive (`@TransactionalEventListener(AFTER_COMMIT)`)
 - **Hit ratio**: >95% при типичной нагрузке
 
 ### Безопасность
 - Slug уникален глобально (VARCHAR(150), pattern `[a-z0-9_-]+`)
-- Защита от циклических ссылок в иерархии
-- Path length validation (max 1000 chars)
+- Защита от циклических ссылок в иерархии (сервис + триггер БД)
 - FK `ON DELETE SET NULL` — сироты становятся корнями
-
----
-
-## 🧪 Тесты
-
-```bash
-# Все тесты
-mvn test
-
-# Только unit
-mvn test -Dtest=*Test
-
-# Только integration
-mvn test -Dtest=*IntegrationTest
-```
 
 ---
 
@@ -225,25 +235,3 @@ mvn spring-boot:run
 # 4. Проверить
 curl http://localhost:8080/actuator/health
 ```
-
-### Debug
-
-```bash
-# Включить SQL логи
-# В application.yml: logging.level.org.springframework.jdbc.core=DEBUG
-
-# Включить Hibernate bind params
-# logging.level.org.hibernate.orm.jdbc.bind=TRACE
-```
-
----
-
-## 📦 Зависимости
-
-- **Spring Boot 3.5.7** — framework
-- **Spring Data JPA** — работа с БД
-- **Flyway** — миграции
-- **Caffeine** — кэширование
-- **Lombok** — boilerplate reduction
-- **PostgreSQL** — база данных
-- **Spring Boot Actuator** — мониторинг

@@ -12,7 +12,6 @@ import java.util.UUID;
  * @param slug        слаг
  * @param name        название
  * @param description описание
- * @param path        путь в дереве тем (materialized path)
  * @param parentUuid  UUID родителя
  * @param status      статус
  * @param sortOrder   порядок сортировки
@@ -23,7 +22,6 @@ public record AdminTopicResponse(
         String slug,
         String name,
         String description,
-        String path,
         UUID parentUuid,
         ContentStatus status,
         Integer sortOrder

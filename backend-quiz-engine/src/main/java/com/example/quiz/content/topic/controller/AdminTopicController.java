@@ -79,16 +79,9 @@ public class AdminTopicController {
         return new AdminTopicBatchResponse(responses);
     }
 
-    @GetMapping("/{path: [a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/}")
-    public AdminTopicResponse findByPath(@PathVariable String path) {
-        Topic topic = adminTopicService.findByPath("/" + path);
-        return adminTopicMapper.toResponse(topic);
-    }
-
-    @GetMapping("/{path: [a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/}/children")
-    public List<AdminTopicResponse> findChildrenByPath(@PathVariable String path) {
-        List<Topic> children = adminTopicService.findChildrenByPath("/" + path);
-        return children.stream()
+    @GetMapping("/{uuid}/children")
+    public List<AdminTopicResponse> findChildren(@PathVariable UUID uuid) {
+        return adminTopicService.findChildren(uuid).stream()
                 .map(adminTopicMapper::toResponse)
                 .toList();
     }

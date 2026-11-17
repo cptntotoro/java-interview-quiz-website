@@ -40,13 +40,20 @@ public interface AdminTopicService {
     /**
      * Массово создать темы
      *
+     * <p>Родитель задаётся через {@code parentSlug}. Родитель может быть создан
+     * в этом же батче (в том числе позже ребёнка в списке) или уже существовать
+     * в БД. Вставка выполняется в топологическом порядке: родители раньше детей.
+     *
      * @param request DTO запроса на массовое создание тем
-     * @return созданные темы
+     * @return созданные темы в порядке запроса
      */
     List<Topic> createBatch(AdminTopicBatchCreateRequest request);
 
     /**
      * Обновить тему
+     *
+     * <p>Полная замена: {@code parentUuid = null} делает тему корневой,
+     * {@code sortOrder = null} означает 0.
      *
      * @param uuid UUID темы
      * @param request DTO запроса на обновление темы
@@ -79,20 +86,12 @@ public interface AdminTopicService {
     Topic findByUuid(UUID uuid);
 
     /**
-     * Найти тему по пути в дереве
+     * Получить прямые дочерние темы
      *
-     * @param path путь к теме (например, '/java/collections')
-     * @return тема
+     * @param parentUuid UUID родительской темы
+     * @return дочерние темы, отсортированные по sortOrder и UUID
      */
-    Topic findByPath(String path);
-
-    /**
-     * Найти все дочерние темы (включая вложенные)
-     *
-     * @param path путь к родительской теме (например, '/java')
-     * @return дочерние темы
-     */
-    List<Topic> findChildrenByPath(String path);
+    List<Topic> findChildren(UUID parentUuid);
 
     /**
      * Получить дерево тем с фильтрацией по статусу

@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param name       название
  * @param description описание
  * @param parentUuid UUID родительской темы
+ * @param questionCount количество опубликованных вопросов непосредственно в теме
  */
 @Builder
 public record PublicTopicDetailsResponse(
@@ -19,6 +20,7 @@ public record PublicTopicDetailsResponse(
         String slug,
         String name,
         String description,
-        UUID parentUuid
+        UUID parentUuid,
+        long questionCount
 ) {
 }

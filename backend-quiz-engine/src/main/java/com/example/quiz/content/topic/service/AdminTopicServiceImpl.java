@@ -5,21 +5,29 @@ import com.example.quiz.common.exception.DuplicateSlugException;
 import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.common.query.SortDirection;
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.topic.dto.AdminTopicBatchCreateRequest;
-import com.example.quiz.content.topic.dto.TopicCreateRequest;
-import com.example.quiz.content.topic.dto.TopicTreeNode;
-import com.example.quiz.content.topic.dto.TopicUpdateRequest;
+import com.example.quiz.content.topic.dto.*;
 import com.example.quiz.content.topic.entity.Topic;
+import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import com.example.quiz.content.topic.query.AdminTopicListView;
 import com.example.quiz.content.topic.repository.AdminTopicQueryRepository;
 import com.example.quiz.content.topic.repository.JpaTopicRepository;
+import com.example.quiz.content.topic.repository.TopicPathMapRepository;
+import com.example.quiz.content.topic.repository.TopicSlugRepository;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
+/**
+ * Сервис управления темами
+ *
+ * <p>Иерархия хранится в closure-таблице topic_path_map: сервис меняет только parent_uuid,
+ * связи предок-потомок поддерживает триггер БД (включая перемещение всего поддерева).
+ */
 @Service
 public class AdminTopicServiceImpl implements AdminTopicService {
 
@@ -27,6 +35,11 @@ public class AdminTopicServiceImpl implements AdminTopicService {
      * Максимальный размер страницы
      */
     private static final int MAX_SIZE = 100;
+
+    /**
+     * Максимальный номер страницы (защита от дорогих OFFSET-запросов)
+     */
+    private static final int MAX_PAGE = 10_000;
 
     /**
      * JPA репозиторий тем
@@ -39,23 +52,37 @@ public class AdminTopicServiceImpl implements AdminTopicService {
     private final AdminTopicQueryRepository topicQueryRepository;
 
     /**
+     * Репозиторий Closure Table (связи предок-потомок)
+     */
+    private final TopicPathMapRepository pathMapRepository;
+
+    /**
+     * Репозиторий для пакетного поиска тем по slug
+     */
+    private final TopicSlugRepository topicSlugRepository;
+
+    /**
      * Строитель дерева тем
      */
     private final DefaultTopicTreeBuilder<Topic, TopicTreeNode> topicTreeBuilder;
 
     /**
-     * Публичный сервис тем (для инвалидации кэша)
+     * Публикатор событий изменения дерева тем
      */
-    private final PublicTopicService publicTopicService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AdminTopicServiceImpl(JpaTopicRepository jpaTopicRepository,
                                  AdminTopicQueryRepository topicQueryRepository,
+                                 TopicPathMapRepository pathMapRepository,
+                                 TopicSlugRepository topicSlugRepository,
                                  DefaultTopicTreeBuilder<Topic, TopicTreeNode> topicTreeBuilder,
-                                 PublicTopicService publicTopicService) {
+                                 ApplicationEventPublisher eventPublisher) {
         this.jpaTopicRepository = jpaTopicRepository;
         this.topicQueryRepository = topicQueryRepository;
+        this.pathMapRepository = pathMapRepository;
+        this.topicSlugRepository = topicSlugRepository;
         this.topicTreeBuilder = topicTreeBuilder;
-        this.publicTopicService = publicTopicService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -63,12 +90,14 @@ public class AdminTopicServiceImpl implements AdminTopicService {
         validatePage(page);
         int normalizedSize = normalizeSize(size);
 
-        List<AdminTopicListView> topics = topicQueryRepository.find(status, page, normalizedSize, direction);
+        // запрашиваем на одну запись больше, чтобы определить наличие следующей страницы
+        long offset = (long) page * normalizedSize;
+        List<AdminTopicListView> topics = topicQueryRepository.find(
+                status, offset, normalizedSize + 1, direction);
 
         boolean hasNext = topics.size() > normalizedSize;
-
         if (hasNext) {
-            topics = topics.subList(0, normalizedSize);
+            topics = new ArrayList<>(topics.subList(0, normalizedSize));
         }
 
         return new PageResponse<>(topics, page, normalizedSize, hasNext);
@@ -77,7 +106,6 @@ public class AdminTopicServiceImpl implements AdminTopicService {
     @Transactional
     @Override
     public Topic create(TopicCreateRequest request) {
-
         if (jpaTopicRepository.existsBySlug(request.slug())) {
             throw new DuplicateSlugException(request.slug());
         }
@@ -86,65 +114,112 @@ public class AdminTopicServiceImpl implements AdminTopicService {
             throw new TopicNotFoundException(request.parentUuid());
         }
 
-        Instant now = Instant.now();
+        Topic topic = createTopic(request, Instant.now());
+        Topic saved = jpaTopicRepository.save(topic);
 
-        Topic topic = createTopic(request, now);
-        calculatePath(topic);
-
-        return jpaTopicRepository.save(topic);
-    }
-
-    @Transactional
-    @Override
-    public List<Topic> createBatch(AdminTopicBatchCreateRequest request) {
-        validateBatchSlugs(request.topics());
-        validateExistingSlugs(request.topics());
-
-        Instant now = Instant.now();
-
-        List<Topic> topics = request.topics().stream()
-                .map(requestItem -> createTopic(requestItem, now))
-                .toList();
-
-        List<Topic> saved = jpaTopicRepository.saveAll(topics);
-        publicTopicService.invalidateTreeCache();
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
         return saved;
     }
 
     @Transactional
     @Override
+    public List<Topic> createBatch(AdminTopicBatchCreateRequest request) {
+        List<AdminTopicBatchItemRequest> items = request.topics();
+
+        validateBatchSlugs(items);
+        validateExistingSlugs(items);
+
+        Set<String> batchSlugs = items.stream()
+                .map(AdminTopicBatchItemRequest::slug)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        // один bulk-запрос на всех внешних (уже существующих) родителей
+        Map<String, UUID> externalParentUuids = resolveExternalParents(items, batchSlugs);
+
+        // родители должны вставляться раньше детей, иначе триггер closure-таблицы
+        // не увидит связи родителя и ребёнок останется без предков
+        List<AdminTopicBatchItemRequest> ordered = topologicalOrder(items, batchSlugs);
+        Map<String, Integer> levelBySlug = buildInsertionLevels(ordered, batchSlugs);
+
+        Instant now = Instant.now();
+        Map<String, UUID> createdBySlug = new HashMap<>(items.size() * 2);
+        Map<String, Topic> savedBySlug = new LinkedHashMap<>(items.size() * 2);
+
+        int maxLevel = levelBySlug.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        for (int level = 0; level <= maxLevel; level++) {
+            List<Topic> levelTopics = new ArrayList<>();
+
+            for (AdminTopicBatchItemRequest item : ordered) {
+                if (levelBySlug.get(item.slug()) != level) {
+                    continue;
+                }
+
+                UUID parentUuid = resolveParentUuid(item, batchSlugs, createdBySlug, externalParentUuids);
+                levelTopics.add(createTopic(item, parentUuid, now));
+            }
+
+            if (levelTopics.isEmpty()) {
+                continue;
+            }
+
+            // flush на каждом уровне гарантирует, что родители уже в БД
+            List<Topic> savedLevel = jpaTopicRepository.saveAll(levelTopics);
+            jpaTopicRepository.flush();
+
+            for (Topic topic : savedLevel) {
+                createdBySlug.put(topic.getSlug(), topic.getUuid());
+                savedBySlug.put(topic.getSlug(), topic);
+            }
+        }
+
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
+
+        // возвращаем темы в порядке запроса, а не в порядке топологической сортировки
+        return items.stream()
+                .map(item -> savedBySlug.get(item.slug()))
+                .toList();
+    }
+
+    @Transactional
+    @Override
     public Topic update(UUID uuid, TopicUpdateRequest request) {
-        Topic topic = jpaTopicRepository.findById(uuid)
+        Topic topic = jpaTopicRepository.findByUuidForUpdate(uuid)
                 .orElseThrow(() -> new TopicNotFoundException(uuid));
 
-        if (request.parentUuid() != null) {
-            if (request.parentUuid().equals(uuid)) {
+        UUID newParentUuid = request.parentUuid();
+
+        if (newParentUuid != null) {
+            if (newParentUuid.equals(uuid)) {
                 throw new IllegalArgumentException("Тема не может быть собственным родителем");
             }
 
-            if (!jpaTopicRepository.existsById(request.parentUuid())) {
-                throw new TopicNotFoundException(request.parentUuid());
+            if (!jpaTopicRepository.existsById(newParentUuid)) {
+                throw new TopicNotFoundException(newParentUuid);
             }
+        }
 
-            // Проверить, что новый родитель не является потомком текущей темы
-            validateNoCycle(uuid, request.parentUuid());
+        boolean moved = !Objects.equals(topic.getParentUuid(), newParentUuid);
+
+        // Цикл возникает, когда новый родитель находится внутри поддерева перемещаемой темы.
+        // pathMapRepository.isDescendant(uuid, newParentUuid) == "новый родитель — потомок темы".
+        if (moved && newParentUuid != null && pathMapRepository.isDescendant(uuid, newParentUuid)) {
+            throw new IllegalArgumentException("Нельзя переместить тему внутрь собственного поддерева");
         }
 
         topic.setName(request.name());
         topic.setDescription(request.description());
-        topic.setParentUuid(request.parentUuid());
+        topic.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
 
-        if (request.sortOrder() != null) {
-            topic.setSortOrder(request.sortOrder());
+        if (moved) {
+            topic.setParentUuid(newParentUuid);
         }
-
-        // Пересчитать path при изменении родителя
-        calculatePath(topic);
 
         topic.setUpdatedAt(Instant.now());
 
         Topic saved = jpaTopicRepository.save(topic);
-        publicTopicService.invalidateTreeCache();
+
+        // меняются name/description/sortOrder (и, возможно, родитель) — дерево в кэше устарело
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
         return saved;
     }
 
@@ -158,6 +233,8 @@ public class AdminTopicServiceImpl implements AdminTopicService {
             throw new IllegalStateException("Только темы из черновика могут быть опубликованы");
         }
 
+        validateAncestorsPublished(uuid);
+
         Instant now = Instant.now();
 
         topic.setStatus(ContentStatus.PUBLISHED);
@@ -165,7 +242,8 @@ public class AdminTopicServiceImpl implements AdminTopicService {
         topic.setUpdatedAt(now);
 
         Topic saved = jpaTopicRepository.save(topic);
-        publicTopicService.invalidateTreeCache();
+
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
         return saved;
     }
 
@@ -183,7 +261,8 @@ public class AdminTopicServiceImpl implements AdminTopicService {
         topic.setUpdatedAt(Instant.now());
 
         Topic saved = jpaTopicRepository.save(topic);
-        publicTopicService.invalidateTreeCache();
+
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
         return saved;
     }
 
@@ -193,9 +272,85 @@ public class AdminTopicServiceImpl implements AdminTopicService {
                 .orElseThrow(() -> new TopicNotFoundException(uuid));
     }
 
+    @Override
+    public List<Topic> findChildren(UUID parentUuid) {
+        if (!jpaTopicRepository.existsById(parentUuid)) {
+            throw new TopicNotFoundException(parentUuid);
+        }
+
+        return jpaTopicRepository.findByParentUuidOrderBySortOrderAscUuidAsc(parentUuid);
+    }
+
+    @Override
+    @Cacheable(value = "topicTree", key = "'admin:' + #status.name()", sync = true)
+    public List<TopicTreeNode> getTopicTree(ContentStatus status) {
+        List<Topic> allTopics = jpaTopicRepository.findAllByStatusOrderBySortOrderAscUuidAsc(status);
+
+        if (allTopics.isEmpty()) {
+            return List.of();
+        }
+
+        Collection<UUID> topicUuids = allTopics.stream()
+                .map(Topic::getUuid)
+                .toList();
+        Map<UUID, Long> questionCounts = jpaTopicRepository.countQuestionsByTopicUuids(topicUuids);
+
+        List<TopicTreeNode> tree = topicTreeBuilder.buildTree(allTopics, (item, depth, children) -> {
+            Topic topic = (Topic) item;
+            long count = questionCounts.getOrDefault(topic.getUuid(), 0L);
+            return TopicTreeNode.of(
+                    topic.getUuid().toString(),
+                    topic.getSlug(),
+                    topic.getName(),
+                    topic.getDescription(),
+                    depth,
+                    topic.getStatus(),
+                    topic.getSortOrder(),
+                    (int) count,
+                    children
+            );
+        });
+
+        List<TopicTreeNode> result = new ArrayList<>(tree.size());
+        for (TopicTreeNode node : tree) {
+            result.add(accumulateQuestionCount(node));
+        }
+
+        return result;
+    }
+
+    /**
+     * Проверить, что все предки темы опубликованы
+     *
+     * @param uuid UUID темы
+     * @throws IllegalStateException если хотя бы один предок не опубликован
+     */
+    private void validateAncestorsPublished(UUID uuid) {
+        List<UUID> ancestorUuids = pathMapRepository.findAncestorUuids(uuid);
+        if (ancestorUuids.isEmpty()) {
+            return;
+        }
+
+        List<Topic> ancestors = jpaTopicRepository.findAllById(ancestorUuids);
+        List<String> unpublished = ancestors.stream()
+                .filter(ancestor -> ancestor.getStatus() != ContentStatus.PUBLISHED)
+                .map(Topic::getSlug)
+                .sorted()
+                .toList();
+
+        if (!unpublished.isEmpty()) {
+            throw new IllegalStateException(
+                    "Нельзя опубликовать тему, пока не опубликованы все её предки: " + unpublished);
+        }
+    }
+
     private void validatePage(int page) {
         if (page < 0) {
             throw new IllegalArgumentException("номер страницы должен быть больше или равен 0");
+        }
+
+        if (page > MAX_PAGE) {
+            throw new IllegalArgumentException("номер страницы не должен превышать " + MAX_PAGE);
         }
     }
 
@@ -220,58 +375,17 @@ public class AdminTopicServiceImpl implements AdminTopicService {
         return topic;
     }
 
-    /**
-     * Рассчитать path на основе parent.path + slug
-     *
-     * @param topic тема
-     */
-    private void calculatePath(Topic topic) {
-        if (topic.getParentUuid() == null) {
-            // Корневая тема: path = '/' + slug
-            topic.setPath("/" + topic.getSlug());
-        } else {
-            // Дочерняя тема: path = parent.path + '/' + slug
-            Topic parent = jpaTopicRepository.findById(topic.getParentUuid())
-                    .orElseThrow(() -> new TopicNotFoundException(topic.getParentUuid()));
-            topic.setPath(parent.getPath() + "/" + topic.getSlug());
-        }
-    }
-
-    /**
-     * Проверить, что установка newParentUuid не создаст циклическую ссылку.
-     *
-     * <p>Идёт вверх от newParentUuid и проверяет, не достигнет ли topicUuid.
-     * Если достигнет — значит newParentUuid является потомком topicUuid,
-     * и установка такого родителя создаст цикл.
-     *
-     * @param topicUuid     UUID темы, которую обновляем
-     * @param newParentUuid UUID нового родителя (null = корневая тема)
-     * @throws IllegalArgumentException если будет создан цикл
-     */
-    private void validateNoCycle(UUID topicUuid, UUID newParentUuid) {
-        if (newParentUuid == null) {
-            return;
-        }
-
-        UUID currentId = newParentUuid;
-        Set<UUID> visited = new HashSet<>();
-
-        while (currentId != null) {
-            if (currentId.equals(topicUuid)) {
-                throw new IllegalArgumentException(
-                        "Нельзя сделать тему потомком собственной дочерней темы");
-            }
-
-            if (!visited.add(currentId)) {
-                throw new IllegalStateException(
-                        "Обнаружен цикл в иерархии тем. Невозможно выполнить операцию.");
-            }
-
-            final UUID currentIdForLookup = currentId;
-            Topic parent = jpaTopicRepository.findById(currentIdForLookup)
-                    .orElseThrow(() -> new TopicNotFoundException(currentIdForLookup));
-            currentId = parent.getParentUuid();
-        }
+    private Topic createTopic(AdminTopicBatchItemRequest item, UUID parentUuid, Instant now) {
+        Topic topic = new Topic();
+        topic.setSlug(item.slug());
+        topic.setName(item.name());
+        topic.setDescription(item.description());
+        topic.setParentUuid(parentUuid);
+        topic.setStatus(ContentStatus.DRAFT);
+        topic.setSortOrder(0);
+        topic.setCreatedAt(now);
+        topic.setUpdatedAt(now);
+        return topic;
     }
 
     /**
@@ -279,20 +393,20 @@ public class AdminTopicServiceImpl implements AdminTopicService {
      *
      * @param requests список DTO запросов на создание тем
      */
-    private void validateBatchSlugs(List<TopicCreateRequest> requests) {
-        Set<String> slugs = requests.stream()
-                .map(TopicCreateRequest::slug)
-                .collect(java.util.stream.Collectors.toSet());
+    private void validateBatchSlugs(List<AdminTopicBatchItemRequest> items) {
+        Set<String> slugs = items.stream()
+                .map(AdminTopicBatchItemRequest::slug)
+                .collect(Collectors.toSet());
 
-        if (slugs.size() != requests.size()) {
+        if (slugs.size() != items.size()) {
             throw new DuplicateSlugException("В запросе присутствуют одинаковые слаги");
         }
     }
 
-    private void validateExistingSlugs(List<TopicCreateRequest> requests) {
-        Set<String> slugs = requests.stream()
-                .map(TopicCreateRequest::slug)
-                .collect(java.util.stream.Collectors.toSet());
+    private void validateExistingSlugs(List<AdminTopicBatchItemRequest> items) {
+        Set<String> slugs = items.stream()
+                .map(AdminTopicBatchItemRequest::slug)
+                .collect(Collectors.toSet());
 
         Set<String> existingSlugs = jpaTopicRepository.findExistingSlugs(slugs);
 
@@ -303,68 +417,173 @@ public class AdminTopicServiceImpl implements AdminTopicService {
         }
     }
 
-    @Override
-    public Topic findByPath(String path) {
-        return jpaTopicRepository.findByPath(path)
-                .orElseThrow(() -> new TopicNotFoundException(path));
-    }
+    /**
+     * Разрешить родителей, которые уже существуют в БД, одним bulk-запросом
+     *
+     * <p>Родители, объявленные в этом же батче, здесь не запрашиваются: их UUID
+     * ещё не известны, они будут созданы в порядке топологической сортировки.
+     *
+     * @param items      элементы батча
+     * @param batchSlugs слаги всех элементов батча
+     * @return мапа slug - UUID для внешних родителей
+     * @throws TopicNotFoundException если внешний родитель не найден
+     */
+    private Map<String, UUID> resolveExternalParents(List<AdminTopicBatchItemRequest> items,
+                                                     Set<String> batchSlugs) {
+        Set<String> externalSlugs = items.stream()
+                .map(AdminTopicBatchItemRequest::parentSlug)
+                .filter(Objects::nonNull)
+                .filter(slug -> !batchSlugs.contains(slug))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
 
-    @Override
-    public List<Topic> findChildrenByPath(String path) {
-        return jpaTopicRepository.findChildrenByPath(path, ContentStatus.PUBLISHED);
+        if (externalSlugs.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, UUID> resolved = topicSlugRepository.findUuidsBySlug(externalSlugs);
+
+        Set<String> missing = new LinkedHashSet<>(externalSlugs);
+        missing.removeAll(resolved.keySet());
+
+        if (!missing.isEmpty()) {
+            throw new TopicNotFoundException(missing.iterator().next());
+        }
+
+        return resolved;
     }
 
     /**
-     * Получить дерево тем с дефолтным статусом PUBLISHED
+     * Упорядочить элементы батча так, чтобы родители шли раньше детей
      *
-     * @return список корневых узлов дерева
+     * <p>Используется алгоритм Кана. Порядок элементов внутри одного уровня
+     * сохраняется таким же, как в запросе.
+     *
+     * @param items      элементы батча
+     * @param batchSlugs слаги всех элементов батча
+     * @return элементы в топологическом порядке
+     * @throws IllegalArgumentException при ссылке темы на саму себя или цикле
      */
-    // TODO
-    public List<TopicTreeNode> getTopicTree() {
-        return getTopicTree(ContentStatus.PUBLISHED);
+    private List<AdminTopicBatchItemRequest> topologicalOrder(List<AdminTopicBatchItemRequest> items,
+                                                              Set<String> batchSlugs) {
+        Map<String, AdminTopicBatchItemRequest> bySlug = new LinkedHashMap<>(items.size() * 2);
+        Map<String, Integer> indegree = new LinkedHashMap<>(items.size() * 2);
+        Map<String, List<String>> childrenByParent = new HashMap<>(items.size() * 2);
+
+        for (AdminTopicBatchItemRequest item : items) {
+            bySlug.put(item.slug(), item);
+            indegree.put(item.slug(), 0);
+        }
+
+        for (AdminTopicBatchItemRequest item : items) {
+            String parentSlug = item.parentSlug();
+
+            if (parentSlug == null) {
+                continue;
+            }
+
+            if (parentSlug.equals(item.slug())) {
+                throw new IllegalArgumentException(
+                        "Тема не может быть собственным родителем: " + item.slug());
+            }
+
+            if (!batchSlugs.contains(parentSlug)) {
+                continue;
+            }
+
+            childrenByParent.computeIfAbsent(parentSlug, key -> new ArrayList<>()).add(item.slug());
+            indegree.merge(item.slug(), 1, Integer::sum);
+        }
+
+        Deque<String> queue = new ArrayDeque<>();
+        for (AdminTopicBatchItemRequest item : items) {
+            if (indegree.get(item.slug()) == 0) {
+                queue.add(item.slug());
+            }
+        }
+
+        List<AdminTopicBatchItemRequest> ordered = new ArrayList<>(items.size());
+        while (!queue.isEmpty()) {
+            String slug = queue.poll();
+            ordered.add(bySlug.get(slug));
+
+            for (String childSlug : childrenByParent.getOrDefault(slug, List.of())) {
+                int remaining = indegree.merge(childSlug, -1, Integer::sum);
+                if (remaining == 0) {
+                    queue.add(childSlug);
+                }
+            }
+        }
+
+        if (ordered.size() != items.size()) {
+            List<String> cyclic = items.stream()
+                    .map(AdminTopicBatchItemRequest::slug)
+                    .filter(slug -> indegree.get(slug) > 0)
+                    .toList();
+
+            throw new IllegalArgumentException("Обнаружен цикл в иерархии тем: " + cyclic);
+        }
+
+        return ordered;
     }
 
-    @Override
-    @Cacheable(value = "topicTree", key = "'admin:' + #status.name()")
-    public List<TopicTreeNode> getTopicTree(ContentStatus status) {
-        // Получаем все темы с указанным статусом
-        List<Topic> allTopics = jpaTopicRepository.findAllByStatusOrderByPath(status);
+    /**
+     * Вычислить уровень вставки для каждого элемента батча
+     *
+     * <p>Уровень 0 — корневые темы и темы с внешним родителем. Уровень ребёнка
+     * всегда больше уровня родителя из этого же батча. Благодаря топологическому
+     * порядку уровень родителя уже известен к моменту обработки ребёнка.
+     *
+     * @param ordered    элементы в топологическом порядке
+     * @param batchSlugs слаги всех элементов батча
+     * @return мапа slug - уровень вставки
+     */
+    private Map<String, Integer> buildInsertionLevels(List<AdminTopicBatchItemRequest> ordered,
+                                                      Set<String> batchSlugs) {
+        Map<String, Integer> levels = new HashMap<>(ordered.size() * 2);
 
-        if (allTopics.isEmpty()) {
-            return List.of();
+        for (AdminTopicBatchItemRequest item : ordered) {
+            String parentSlug = item.parentSlug();
+            int level = parentSlug != null && batchSlugs.contains(parentSlug)
+                    ? levels.get(parentSlug) + 1
+                    : 0;
+
+            levels.put(item.slug(), level);
         }
 
-        // Получаем реальные count вопросов для всех тем
-        Collection<UUID> topicUuids = allTopics.stream()
-                .map(Topic::getUuid)
-                .toList();
-        Map<UUID, Long> questionCounts = jpaTopicRepository.countQuestionsByTopicUuids(topicUuids);
+        return levels;
+    }
 
-        // Строим дерево с TopicTreeNode
-        List<TopicTreeNode> tree = topicTreeBuilder.buildTree(allTopics, (item, depth, children) -> {
-            com.example.quiz.content.topic.entity.Topic topic = (com.example.quiz.content.topic.entity.Topic) item;
-            long count = questionCounts.getOrDefault(topic.getUuid(), 0L);
-            return TopicTreeNode.of(
-                    topic.getUuid().toString(),
-                    topic.getSlug(),
-                    topic.getName(),
-                    topic.getDescription(),
-                    topic.getPath(),
-                    depth,
-                    topic.getStatus(),
-                    topic.getSortOrder(),
-                    (int) count,
-                    children
-            );
-        });
+    /**
+     * Определить UUID родителя для элемента батча
+     *
+     * @param item                элемент батча
+     * @param batchSlugs          слаги всех элементов батча
+     * @param createdBySlug       уже созданные в этом батче темы
+     * @param externalParentUuids внешние родители, найденные в БД
+     * @return UUID родителя или {@code null} для корневой темы
+     */
+    private UUID resolveParentUuid(AdminTopicBatchItemRequest item,
+                                   Set<String> batchSlugs,
+                                   Map<String, UUID> createdBySlug,
+                                   Map<String, UUID> externalParentUuids) {
+        String parentSlug = item.parentSlug();
 
-        // Рассчитываем questionCount для каждой темы (включая потомков)
-        List<TopicTreeNode> updatedTree = new ArrayList<>();
-        for (TopicTreeNode node : tree) {
-            updatedTree.add(accumulateQuestionCount(node));
+        if (parentSlug == null) {
+            return null;
         }
 
-        return updatedTree;
+        if (batchSlugs.contains(parentSlug)) {
+            UUID parentUuid = createdBySlug.get(parentSlug);
+
+            if (parentUuid == null) {
+                throw new IllegalStateException(
+                        "Родительская тема ещё не создана: " + parentSlug);
+            }
+
+            return parentUuid;
+        }
+
+        return externalParentUuids.get(parentSlug);
     }
 
     /**
@@ -373,25 +592,28 @@ public class AdminTopicServiceImpl implements AdminTopicService {
      * <p>questionCount = количество вопросов в теме + все вопросы дочерних тем
      *
      * @param node узел дерева
-     * @return новый node с накопленным questionCount
+     * @return новый узел с накопленным questionCount
      */
     private TopicTreeNode accumulateQuestionCount(TopicTreeNode node) {
-        int count = node.questionCount(); // Реальный count из БД (уже установлен)
+        int count = node.questionCount();
+        List<TopicTreeNode> children = new ArrayList<>(node.children().size());
+
         for (TopicTreeNode child : node.children()) {
-            count += accumulateQuestionCount(child).questionCount();
+            TopicTreeNode accumulatedChild = accumulateQuestionCount(child);
+            count += accumulatedChild.questionCount();
+            children.add(accumulatedChild);
         }
-        // Возвращаем новый node с правильным questionCount
+
         return TopicTreeNode.of(
                 node.uuid(),
                 node.slug(),
                 node.name(),
                 node.description(),
-                node.path(),
                 node.depth(),
                 node.status(),
                 node.sortOrder(),
                 count,
-                node.children()
+                children
         );
     }
 }

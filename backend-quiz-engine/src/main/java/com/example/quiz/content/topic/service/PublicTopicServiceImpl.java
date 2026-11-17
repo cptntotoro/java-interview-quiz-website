@@ -5,7 +5,6 @@ import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
 import com.example.quiz.content.topic.query.TopicDetailsView;
 import com.example.quiz.content.topic.query.TopicListView;
 import com.example.quiz.content.topic.repository.PublicTopicQueryRepository;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
@@ -45,7 +44,7 @@ public class PublicTopicServiceImpl implements PublicTopicService {
     }
 
     @Override
-    @Cacheable(value = "topicTree", key = "'public:PUBLISHED'")
+    @Cacheable(value = "topicTree", key = "'public:PUBLISHED'", sync = true)
     public List<PublicTopicTreeNode> getTree() {
         List<TopicListView> allTopics = publicTopicQueryRepository.findPublished();
 
@@ -53,7 +52,6 @@ public class PublicTopicServiceImpl implements PublicTopicService {
             return List.of();
         }
 
-        // Строим дерево с PublicTopicTreeNode
         return topicTreeBuilder.buildTree(allTopics, (item, depth, children) -> {
             TopicListView topic = (TopicListView) item;
             return PublicTopicTreeNode.of(
@@ -61,13 +59,9 @@ public class PublicTopicServiceImpl implements PublicTopicService {
                     topic.slug(),
                     topic.name(),
                     topic.sortOrder(),
+                    topic.questionCount(),
                     children
             );
         });
-    }
-
-    @Override
-    @CacheEvict(value = "topicTree", allEntries = true)
-    public void invalidateTreeCache() {
     }
 }

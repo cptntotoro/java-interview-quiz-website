@@ -1,3 +1,6 @@
+-- Справочник уровней сложности вопросов.
+-- Заполняется фиксированными значениями, на которые ссылается question.level_id.
+
 CREATE TABLE question_level
 (
     id         SMALLINT     NOT NULL PRIMARY KEY,

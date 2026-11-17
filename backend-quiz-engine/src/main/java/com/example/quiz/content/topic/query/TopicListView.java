@@ -10,9 +10,9 @@ import java.util.UUID;
  * @param name        название
  * @param description описание
  * @param parentUuid  UUID родителя
- * @param path        путь в дереве тем
  * @param status      статус темы
  * @param sortOrder   сортировка
+ * @param questionCount количество опубликованных вопросов непосредственно в теме
  */
 public record TopicListView(
         UUID uuid,
@@ -20,8 +20,8 @@ public record TopicListView(
         String name,
         String description,
         UUID parentUuid,
-        String path,
         String status,
-        Integer sortOrder
+        Integer sortOrder,
+        long questionCount
 ) {
 }

@@ -129,8 +129,13 @@ public class QuestionStructureServiceImpl implements QuestionStructureService {
     @Override
     public void delete(UUID questionUuid) {
         questionOptionRepository.deleteAllByQuestionUuid(questionUuid);
+        questionOptionRepository.flush();
+
         questionMatchingPairRepository.deleteAllByQuestionUuid(questionUuid);
+        questionMatchingPairRepository.flush();
+
         questionOrderItemRepository.deleteAllByQuestionUuid(questionUuid);
+        questionOrderItemRepository.flush();
     }
 
     /**
@@ -398,8 +403,13 @@ public class QuestionStructureServiceImpl implements QuestionStructureService {
      */
     private void deleteAll(List<UUID> questionUuids) {
         questionOptionRepository.deleteAllByQuestionUuidIn(questionUuids);
+        questionOptionRepository.flush();
+
         questionMatchingPairRepository.deleteAllByQuestionUuidIn(questionUuids);
+        questionMatchingPairRepository.flush();
+
         questionOrderItemRepository.deleteAllByQuestionUuidIn(questionUuids);
+        questionOrderItemRepository.flush();
     }
 
     /**

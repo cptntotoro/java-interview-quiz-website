@@ -22,7 +22,6 @@ public class AdminTopicMapper {
                 .slug(topic.getSlug())
                 .name(topic.getName())
                 .description(topic.getDescription())
-                .path(topic.getPath())
                 .parentUuid(topic.getParentUuid())
                 .status(topic.getStatus())
                 .sortOrder(topic.getSortOrder())

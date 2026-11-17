@@ -4,7 +4,7 @@ import com.example.quiz.content.imports.dto.*;
 import com.example.quiz.content.imports.service.AbstractImportService;
 import com.example.quiz.content.imports.topic.model.TopicImportRow;
 import com.example.quiz.content.imports.topic.validation.TopicImportValidator;
-import com.example.quiz.content.topic.repository.TopicSlugRepository;
+import com.example.quiz.content.topic.service.TopicService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +22,9 @@ public class TopicImportServiceImpl extends AbstractImportService<TopicImportRow
     private final TopicImportValidator validator;
 
     /**
-     * Репозиторий для поиска тем по slug
+     * Общий сервис тем
      */
-    private final TopicSlugRepository topicSlugRepository;
+    private final TopicService topicService;
 
     /**
      * Пакетный обработчик тем
@@ -32,10 +32,10 @@ public class TopicImportServiceImpl extends AbstractImportService<TopicImportRow
     private final TopicImportBatchProcessor batchProcessor;
 
     public TopicImportServiceImpl(TopicImportValidator validator,
-                                  TopicSlugRepository topicSlugRepository,
+                                  TopicService topicService,
                                   TopicImportBatchProcessor batchProcessor) {
         this.validator = validator;
-        this.topicSlugRepository = topicSlugRepository;
+        this.topicService = topicService;
         this.batchProcessor = batchProcessor;
     }
 
@@ -124,7 +124,7 @@ public class TopicImportServiceImpl extends AbstractImportService<TopicImportRow
                 .collect(Collectors.toSet());
         allSlugs.addAll(parentSlugs);
 
-        Map<String, UUID> allUuids = topicSlugRepository.findUuidsBySlug(allSlugs);
+        Map<String, UUID> allUuids = topicService.resolveSlugToUuidMap(allSlugs);
 
         for (String parentSlug : parentSlugs) {
             if (!allUuids.containsKey(parentSlug)) {

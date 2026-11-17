@@ -1,16 +1,19 @@
+-- Вопросы принадлежат теме и уровню сложности.
+-- Статус управляет видимостью: DRAFT → PUBLISHED → ARCHIVED.
+
 CREATE TABLE question
 (
-    uuid             UUID                NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-    topic_uuid       UUID                NOT NULL,
-    slug             VARCHAR(150) UNIQUE NOT NULL,
-    question         TEXT                NOT NULL,
+    uuid             UUID         NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    topic_uuid       UUID         NOT NULL,
+    slug             VARCHAR(150) NOT NULL,
+    question         TEXT         NOT NULL,
     reference_answer TEXT,
     explanation      TEXT,
-    question_type    VARCHAR(30)         NOT NULL,
-    level_id         SMALLINT            NOT NULL,
-    status           VARCHAR(20)         NOT NULL,
-    created_at       TIMESTAMPTZ         NOT NULL,
-    updated_at       TIMESTAMPTZ         NOT NULL,
+    question_type    VARCHAR(30)  NOT NULL,
+    level_id         SMALLINT     NOT NULL,
+    status           VARCHAR(20)  NOT NULL,
+    created_at       TIMESTAMPTZ  NOT NULL,
+    updated_at       TIMESTAMPTZ  NOT NULL,
     published_at     TIMESTAMPTZ,
 
     CONSTRAINT uk_question_slug UNIQUE (slug),
@@ -40,17 +43,22 @@ CREATE TABLE question
         CHECK (status IN ('DRAFT', 'PUBLISHED', 'ARCHIVED'))
 );
 
+-- Список вопросов темы (публичный и админский).
 CREATE INDEX idx_question_topic_status_id
     ON question (topic_uuid, status, uuid);
 
+-- Общий список по статусу.
 CREATE INDEX idx_question_status_id
     ON question (status, uuid);
 
+-- Публичная лента «сначала новые».
 CREATE INDEX idx_question_public_created
     ON question (status, created_at DESC, uuid DESC);
 
+-- Фильтрация вопросов темы по уровню.
 CREATE INDEX idx_question_topic_status_level
     ON question (topic_uuid, status, level_id, uuid);
 
+-- Фильтрация по уровню и типу.
 CREATE INDEX idx_question_status_level_type
     ON question (status, level_id, question_type, uuid);

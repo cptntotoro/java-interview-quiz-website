@@ -29,17 +29,20 @@ public class PublicTopicQueryRepository {
     public List<TopicListView> findPublished() {
         return jdbcClient.sql("""
                         SELECT
-                            uuid,
-                            slug,
-                            name,
-                            description,
-                            parent_uuid,
-                            path,
-                            status,
-                            sort_order
-                        FROM topic
-                        WHERE status = 'PUBLISHED'
-                        ORDER BY sort_order, uuid
+                            t.uuid,
+                            t.slug,
+                            t.name,
+                            t.description,
+                            t.parent_uuid,
+                            t.status,
+                            t.sort_order,
+                            (SELECT COUNT(*)
+                             FROM question q
+                             WHERE q.topic_uuid = t.uuid
+                               AND q.status = 'PUBLISHED') AS question_count
+                        FROM topic t
+                        WHERE t.status = 'PUBLISHED'
+                        ORDER BY t.sort_order, t.uuid
                         """)
                 .query((rs, rowNum) -> new TopicListView(
                         rs.getObject("uuid", UUID.class),
@@ -47,9 +50,9 @@ public class PublicTopicQueryRepository {
                         rs.getString("name"),
                         rs.getString("description"),
                         rs.getObject("parent_uuid", UUID.class),
-                        rs.getString("path"),
                         rs.getString("status"),
-                        rs.getInt("sort_order")
+                        rs.getInt("sort_order"),
+                        rs.getLong("question_count")
                 ))
                 .list();
     }
@@ -63,16 +66,20 @@ public class PublicTopicQueryRepository {
     public Optional<TopicDetailsView> findPublishedBySlug(String slug) {
         return jdbcClient.sql("""
                         SELECT
-                            uuid,
-                            slug,
-                            name,
-                            description,
-                            parent_uuid,
-                            status,
-                            sort_order
-                        FROM topic
-                        WHERE slug = :slug
-                          AND status = 'PUBLISHED'
+                            t.uuid,
+                            t.slug,
+                            t.name,
+                            t.description,
+                            t.parent_uuid,
+                            t.status,
+                            t.sort_order,
+                            (SELECT COUNT(*)
+                             FROM question q
+                             WHERE q.topic_uuid = t.uuid
+                               AND q.status = 'PUBLISHED') AS question_count
+                        FROM topic t
+                        WHERE t.slug = :slug
+                          AND t.status = 'PUBLISHED'
                         """)
                 .param("slug", slug)
                 .query((rs, rowNum) -> new TopicDetailsView(
@@ -82,7 +89,8 @@ public class PublicTopicQueryRepository {
                         rs.getString("description"),
                         rs.getObject("parent_uuid", UUID.class),
                         rs.getString("status"),
-                        rs.getInt("sort_order")
+                        rs.getInt("sort_order"),
+                        rs.getLong("question_count")
                 ))
                 .optional();
     }

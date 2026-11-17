@@ -1,0 +1,65 @@
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: ${TEST_DATASOURCE_URL:jdbc:postgresql://test_db:5432/test_db}
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:postgres}
+    hikari:
+      connection-timeout: 30000
+      maximum-pool-size: 5
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  sql:
+    init:
+      mode: never
+
+logging:
+  level:
+    root: INFO
+
+    com.example.quiz: DEBUG
+
+    org.springframework.web: INFO
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+    org.springframework.web.filter.CommonsRequestLoggingFilter: DEBUG
+
+    # Транзакции: видно BEGIN / COMMIT / ROLLBACK и какой бин открыл tx
+    org.springframework.transaction.interceptor: TRACE
+
+    # JDBC шаблоны / JdbcClient: какой SQL реально уходит в драйвер
+    org.springframework.jdbc.core: DEBUG
+    org.springframework.jdbc.core.JdbcTemplate: DEBUG
+    org.springframework.jdbc.core.StatementCreatorUtils: TRACE
+
+    # Hibernate / JPA
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE   # Hibernate 6.x
+
+    # Пул соединений HikariCP — предупреждения о долгих запросах/утечках
+    com.zaxxer.hikari: INFO
+    com.zaxxer.hikari.HikariConfig: DEBUG
+
+    # Flyway — что и когда применил
+    org.flywaydb: INFO
+
+    # PostgreSQL JDBC
+    org.postgresql: WARN
+    org.postgresql.jdbc: WARN
+    org.postgresql.core.v3.QueryExecutorImpl: WARN
+
+    com.example.quiz.content.imports: DEBUG

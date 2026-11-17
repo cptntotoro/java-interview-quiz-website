@@ -14,7 +14,6 @@ import java.util.List;
  * @param slug        слаг
  * @param name        название
  * @param description описание
- * @param path        путь в дереве тем (materialized path)
  * @param depth       глубина в дереве (0 = корень)
  * @param status      статус
  * @param sortOrder   порядок сортировки
@@ -26,7 +25,6 @@ public record TopicTreeNode(
         String slug,
         String name,
         String description,
-        String path,
         Integer depth,
         ContentStatus status,
         Integer sortOrder,
@@ -41,7 +39,6 @@ public record TopicTreeNode(
      * @param slug        слаг
      * @param name        название
      * @param description описание
-     * @param path        путь в дереве тем
      * @param depth       глубина
      * @param status      статус
      * @param sortOrder   порядок сортировки
@@ -49,10 +46,10 @@ public record TopicTreeNode(
      * @param children    список дочерних тем
      * @return новый узел дерева с immutable children
      */
-    public static TopicTreeNode of(String uuid, String slug, String name, String description, String path,
+    public static TopicTreeNode of(String uuid, String slug, String name, String description,
                                     Integer depth, ContentStatus status, Integer sortOrder,
                                     Integer questionCount, List<TopicTreeNode> children) {
-        return new TopicTreeNode(uuid, slug, name, description, path, depth, status, sortOrder, questionCount,
+        return new TopicTreeNode(uuid, slug, name, description, depth, status, sortOrder, questionCount,
                 List.copyOf(children));
     }
 }

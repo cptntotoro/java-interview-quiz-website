@@ -9,9 +9,6 @@ spring:
     url: jdbc:postgresql://localhost:5433/quiz
     username: quiz
     password: quiz
-    hikari:
-      # Подробные логи пула для отладки «зависших» транзакций
-      pool-name: quiz-pool
 
   jpa:
     open-in-view: false
@@ -49,7 +46,6 @@ management:
   endpoints:
     web:
       exposure:
-        # Открыть только безопасные endpoints
         include: health,info,metrics,cache
   endpoint:
     health:
@@ -60,7 +56,6 @@ management:
     cache:
       metrics-allowed: true
 
-# ---------- LOGGING ----------
 logging:
   level:
     root: INFO
@@ -97,7 +92,6 @@ logging:
 
     com.example.quiz.content.imports: DEBUG
 
-# ---------- IMPORT JOB EXECUTOR ----------
 import:
   job:
     core-pool-size: 2

@@ -21,6 +21,11 @@ public class PublicQuestionServiceImpl implements PublicQuestionService {
     private static final int MAX_SIZE = 100;
 
     /**
+     * Максимальный номер страницы (защита от дорогих OFFSET-запросов)
+     */
+    private static final int MAX_PAGE = 10_000;
+
+    /**
      * Репозиторий для чтения опубликованных вопрсов
      */
     private final PublicQuestionQueryRepository publicQuestionQueryRepository;
@@ -81,6 +86,10 @@ public class PublicQuestionServiceImpl implements PublicQuestionService {
     private void validatePage(int page) {
         if (page < 0) {
             throw new IllegalArgumentException("номер страницы должен быть больше или равен 0");
+        }
+
+        if (page > MAX_PAGE) {
+            throw new IllegalArgumentException("номер страницы не должен превышать " + MAX_PAGE);
         }
     }
 

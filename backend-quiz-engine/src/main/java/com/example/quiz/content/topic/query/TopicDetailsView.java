@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param parentUuid  UUID родителя
  * @param status      статус темы
  * @param sortOrder   сортировка
+ * @param questionCount количество опубликованных вопросов непосредственно в теме
  */
 public record TopicDetailsView(
         UUID uuid,
@@ -20,6 +21,7 @@ public record TopicDetailsView(
         String description,
         UUID parentUuid,
         String status,
-        Integer sortOrder
+        Integer sortOrder,
+        long questionCount
 ) {
 }

@@ -24,9 +24,6 @@ public class JdbcTopicSlugRepository implements TopicSlugRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /**
-     * Получить мапу slug - UUID для тем
-     */
     @Override
     public Map<String, UUID> findUuidsBySlug(Collection<String> slugs) {
         if (slugs.isEmpty()) {

@@ -39,6 +39,7 @@ public class PublicTopicQueryMapper {
                 .name(view.name())
                 .description(view.description())
                 .parentUuid(view.parentUuid())
+                .questionCount(view.questionCount())
                 .build();
     }
 
@@ -55,6 +56,7 @@ public class PublicTopicQueryMapper {
                 .name(view.name())
                 .description(view.description())
                 .parentUuid(view.parentUuid())
+                .questionCount(view.questionCount())
                 .build();
     }
 }

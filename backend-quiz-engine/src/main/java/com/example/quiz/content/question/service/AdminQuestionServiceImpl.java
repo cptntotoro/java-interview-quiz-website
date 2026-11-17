@@ -35,6 +35,11 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
     private static final int MAX_SIZE = 100;
 
     /**
+     * Максимальный номер страницы (защита от дорогих OFFSET-запросов)
+     */
+    private static final int MAX_PAGE = 10_000;
+
+    /**
      * JPA репозиторий вопросов
      */
     private final QuestionRepository questionRepository;
@@ -302,6 +307,10 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
     private void validatePage(int page) {
         if (page < 0) {
             throw new IllegalArgumentException("номер страницы должен быть больше или равен 0");
+        }
+
+        if (page > MAX_PAGE) {
+            throw new IllegalArgumentException("номер страницы не должен превышать " + MAX_PAGE);
         }
     }
 

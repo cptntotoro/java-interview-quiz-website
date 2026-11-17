@@ -13,6 +13,6 @@ public record AdminTopicBatchCreateRequest(
 
         @NotEmpty
         @Size(max = 100)
-        List<@Valid TopicCreateRequest> topics
+        List<@Valid AdminTopicBatchItemRequest> topics
 ) {
 }

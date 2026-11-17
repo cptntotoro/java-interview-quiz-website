@@ -36,22 +36,6 @@ public class Topic {
     @Column(name = "parent_uuid")
     private UUID parentUuid;
 
-    /**
-     * Путь в дереве тем (materialized path)
-     *
-     * <p>Формируется из slug родителя + slug темы.
-     * Пример: '' для корня, '/java' для Java, '/java/collections' для Collections.
-     *
-     * <p>Используется для:
-     * <ul>
-     *   <li>Быстрого поиска всех дочерних тем (LIKE '/java/%')</li>
-     *   <li>Формирования breadcrumb (путь к теме)</li>
-     *   <li>Построения URL на основе пути</li>
-     * </ul>
-     */
-    @Column(name = "path", nullable = false, length = 1000)
-    private String path = "";
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ContentStatus status;
