@@ -1,7 +1,6 @@
 package com.example.quiz.content.topic.service;
 
 import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
-import com.example.quiz.content.topic.query.TopicDetailsView;
 import com.example.quiz.content.topic.query.TopicListView;
 
 import java.util.List;
@@ -22,9 +21,9 @@ public interface PublicTopicService {
      * Найти опубликованную тему по слагу
      *
      * @param slug слаг
-     * @return Модель темы из БД для детального просмотра темы
+     * @return модель опубликованной темы
      */
-    TopicDetailsView findPublishedBySlug(String slug);
+    TopicListView findPublishedBySlug(String slug);
 
     /**
      * Получить опубликованные темы в виде дерева

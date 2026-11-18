@@ -6,7 +6,6 @@ import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.dto.*;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.mapper.AdminTopicMapper;
-import com.example.quiz.content.topic.mapper.AdminTopicQueryMapper;
 import com.example.quiz.content.topic.query.AdminTopicListView;
 import com.example.quiz.content.topic.service.AdminTopicService;
 import jakarta.validation.Valid;
@@ -29,16 +28,9 @@ public class AdminTopicController {
      */
     private final AdminTopicMapper adminTopicMapper;
 
-    /**
-     * Маппер списка тем
-     */
-    private final AdminTopicQueryMapper adminTopicQueryMapper;
-
-    public AdminTopicController(AdminTopicService adminTopicService, AdminTopicMapper adminTopicMapper,
-                                AdminTopicQueryMapper adminTopicQueryMapper) {
+    public AdminTopicController(AdminTopicService adminTopicService, AdminTopicMapper adminTopicMapper) {
         this.adminTopicService = adminTopicService;
         this.adminTopicMapper = adminTopicMapper;
-        this.adminTopicQueryMapper = adminTopicQueryMapper;
     }
 
     @GetMapping("/{uuid}")
@@ -48,20 +40,11 @@ public class AdminTopicController {
     }
 
     @GetMapping
-    public PageResponse<AdminTopicListResponse> find(@RequestParam(required = false) ContentStatus status,
-                                                     @RequestParam(defaultValue = "0") int page,
-                                                     @RequestParam(defaultValue = "20") int size,
-                                                     @RequestParam(defaultValue = "ASC") SortDirection direction) {
-        PageResponse<AdminTopicListView> result = adminTopicService.find(status, page, size, direction);
-
-        return new PageResponse<>(
-                result.content().stream()
-                        .map(adminTopicQueryMapper::toListResponse)
-                        .toList(),
-                result.page(),
-                result.size(),
-                result.hasNext()
-        );
+    public PageResponse<AdminTopicListView> find(@RequestParam(required = false) ContentStatus status,
+                                                 @RequestParam(defaultValue = "0") int page,
+                                                 @RequestParam(defaultValue = "20") int size,
+                                                 @RequestParam(defaultValue = "ASC") SortDirection direction) {
+        return adminTopicService.find(status, page, size, direction);
     }
 
     @PostMapping
@@ -104,8 +87,17 @@ public class AdminTopicController {
     }
 
     @PatchMapping("/{uuid}/archive")
-    public AdminTopicResponse archive(@PathVariable UUID uuid) {
-        Topic topic = adminTopicService.archive(uuid);
-        return adminTopicMapper.toResponse(topic);
+    public TopicArchiveResponse archive(@PathVariable UUID uuid) {
+        return adminTopicService.archive(uuid);
+    }
+
+    @PatchMapping("/{uuid}/restore")
+    public TopicRestoreResponse restore(@PathVariable UUID uuid) {
+        return adminTopicService.restore(uuid);
+    }
+
+    @GetMapping("/{uuid}/archive-impact")
+    public TopicArchiveImpactResponse getArchiveImpact(@PathVariable UUID uuid) {
+        return adminTopicService.getArchiveImpact(uuid);
     }
 }

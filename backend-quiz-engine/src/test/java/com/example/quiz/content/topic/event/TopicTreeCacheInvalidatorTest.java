@@ -1,6 +1,5 @@
-package com.example.quiz.content.topic.service;
+package com.example.quiz.content.topic.event;
 
-import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

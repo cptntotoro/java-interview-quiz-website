@@ -33,3 +33,15 @@ frontend/dist/
 frontend/.env
 frontend/.env.*
 !frontend/.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Build output
+**/target/
+out/
+
+# IDE-generated JS config
+frontend/jsconfig.json

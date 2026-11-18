@@ -1,6 +1,7 @@
-package com.example.quiz.content.topic.service;
+package com.example.quiz.content.topic.tree;
 
 import com.example.quiz.content.common.ContentStatus;
+import com.example.quiz.content.topic.dto.OrphanReason;
 import com.example.quiz.content.topic.dto.TopicTreeNode;
 import com.example.quiz.content.topic.query.TopicListView;
 import org.junit.jupiter.api.DisplayName;
@@ -11,28 +12,27 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("DefaultTopicTreeBuilder")
-class DefaultTopicTreeBuilderTest {
+@DisplayName("TopicTreeBuilder")
+class TopicTreeBuilderTest {
 
-    private static final TopicNodeFactory<TopicTreeNode> FACTORY = (item, depth, children) -> {
-        TopicListView view = (TopicListView) item;
-        return TopicTreeNode.of(
-                view.uuid().toString(),
-                view.slug(),
-                view.name(),
-                view.description(),
-                depth,
-                ContentStatus.valueOf(view.status()),
-                view.sortOrder(),
-                0,
-                children
-        );
-    };
+    private static final TopicNodeFactory<TopicListView, TopicTreeNode> FACTORY = (view, depth, children) ->
+            TopicTreeNode.of(
+                    view.uuid().toString(),
+                    view.slug(),
+                    view.name(),
+                    view.description(),
+                    depth,
+                    view.status(),
+                    ContentStatus.PUBLISHED,
+                    OrphanReason.NONE,
+                    view.sortOrder(),
+                    0,
+                    children
+            );
 
-    private final DefaultTopicTreeBuilder<TopicListView, TopicTreeNode> builder =
-            new DefaultTopicTreeBuilder<>();
+    private final TopicTreeBuilder<TopicListView, TopicTreeNode> builder =
+            new TopicTreeBuilder<>();
 
     @Nested
     @DisplayName("Построение дерева")
@@ -224,21 +224,6 @@ class DefaultTopicTreeBuilderTest {
         }
     }
 
-    @Nested
-    @DisplayName("Неподдерживаемый тип")
-    class UnsupportedType {
-
-        @Test
-        @DisplayName("Бросает исключение для неизвестного типа элемента")
-        void shouldRejectUnsupportedItemType() {
-            DefaultTopicTreeBuilder<String, String> stringBuilder = new DefaultTopicTreeBuilder<>();
-
-            assertThatThrownBy(() -> stringBuilder.buildTree(List.of("java"), (item, depth, children) -> "node"))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Неподдерживаемый тип");
-        }
-    }
-
     private TopicListView topic(String slug, UUID uuid, UUID parentUuid, int sortOrder) {
         return new TopicListView(
                 uuid,
@@ -246,7 +231,7 @@ class DefaultTopicTreeBuilderTest {
                 "Name " + slug,
                 "Description " + slug,
                 parentUuid,
-                "PUBLISHED",
+                ContentStatus.PUBLISHED,
                 sortOrder,
                 0L
         );

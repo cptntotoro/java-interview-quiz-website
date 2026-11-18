@@ -19,6 +19,21 @@ import java.util.UUID;
 @Repository
 public class PublicQuestionQueryRepository {
 
+    /**
+     * Тема видима публично, только если опубликована вся цепочка её предков.
+     * Это гарантирует, что в каталоге не появляются «сироты» в корне.
+     */
+    private static final String VISIBLE_TOPIC_CONDITION = """
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM topic_path_map tpm
+                  JOIN topic ancestor ON ancestor.uuid = tpm.ancestor_uuid
+                  WHERE tpm.descendant_uuid = t.uuid
+                    AND tpm.depth > 0
+                    AND ancestor.status <> 'PUBLISHED'
+              )
+            """;
+
     private final JdbcClient jdbcClient;
 
     public PublicQuestionQueryRepository(JdbcClient jdbcClient) {
@@ -63,10 +78,11 @@ public class PublicQuestionQueryRepository {
                 WHERE q.status = 'PUBLISHED'
                   AND t.status = 'PUBLISHED'
                   %s
+                  %s
                 ORDER BY %s
                 LIMIT :limit
                 OFFSET :offset
-                """.formatted(levelCondition, orderBy);
+                """.formatted(VISIBLE_TOPIC_CONDITION, levelCondition, orderBy);
 
         JdbcClient.StatementSpec query = jdbcClient.sql(sql)
                 .param("limit", queryLimit)
@@ -109,7 +125,8 @@ public class PublicQuestionQueryRepository {
                 WHERE q.slug = :slug
                   AND q.status = 'PUBLISHED'
                   AND t.status = 'PUBLISHED'
-                """;
+                  %s
+                """.formatted(VISIBLE_TOPIC_CONDITION);
 
         JdbcClient.StatementSpec query = jdbcClient.sql(sql)
                 .param("slug", slug);
@@ -168,10 +185,11 @@ public class PublicQuestionQueryRepository {
                   AND t.status = 'PUBLISHED'
                   AND q.status = 'PUBLISHED'
                   %s
+                  %s
                 ORDER BY %s
                 LIMIT :limit
                 OFFSET :offset
-                """.formatted(levelCondition, orderBy);
+                """.formatted(VISIBLE_TOPIC_CONDITION, levelCondition, orderBy);
 
         JdbcClient.StatementSpec query = jdbcClient.sql(sql)
                 .param("topicSlug", topicSlug)
@@ -199,9 +217,12 @@ public class PublicQuestionQueryRepository {
                     q.reference_answer,
                     q.explanation
                 FROM question q
+                JOIN topic t ON t.uuid = q.topic_uuid
                 WHERE q.slug = :slug
                   AND q.status = 'PUBLISHED'
-                """;
+                  AND t.status = 'PUBLISHED'
+                  %s
+                """.formatted(VISIBLE_TOPIC_CONDITION);
 
         return jdbcClient.sql(sql)
                 .param("slug", slug)

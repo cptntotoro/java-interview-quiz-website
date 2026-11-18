@@ -16,4 +16,8 @@ public enum ContentStatus {
     public boolean canArchive() {
         return this == DRAFT || this == PUBLISHED;
     }
+
+    public boolean canRestore() {
+        return this == ARCHIVED;
+    }
 }

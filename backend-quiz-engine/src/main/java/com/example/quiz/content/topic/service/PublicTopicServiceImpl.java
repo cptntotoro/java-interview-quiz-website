@@ -2,16 +2,16 @@ package com.example.quiz.content.topic.service;
 
 import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
-import com.example.quiz.content.topic.query.TopicDetailsView;
 import com.example.quiz.content.topic.query.TopicListView;
 import com.example.quiz.content.topic.repository.PublicTopicQueryRepository;
+import com.example.quiz.content.topic.tree.TopicTreeBuilder;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
- * Публичный сервис тем
+ * Публичный сервис тем.
  */
 @Service
 public class PublicTopicServiceImpl implements PublicTopicService {
@@ -24,10 +24,10 @@ public class PublicTopicServiceImpl implements PublicTopicService {
     /**
      * Строитель дерева тем
      */
-    private final DefaultTopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder;
+    private final TopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder;
 
     public PublicTopicServiceImpl(PublicTopicQueryRepository publicTopicQueryRepository,
-                                  DefaultTopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder) {
+                                  TopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder) {
         this.publicTopicQueryRepository = publicTopicQueryRepository;
         this.topicTreeBuilder = topicTreeBuilder;
     }
@@ -38,7 +38,7 @@ public class PublicTopicServiceImpl implements PublicTopicService {
     }
 
     @Override
-    public TopicDetailsView findPublishedBySlug(String slug) {
+    public TopicListView findPublishedBySlug(String slug) {
         return publicTopicQueryRepository.findPublishedBySlug(slug)
                 .orElseThrow(() -> new TopicNotFoundException(slug));
     }
@@ -52,16 +52,14 @@ public class PublicTopicServiceImpl implements PublicTopicService {
             return List.of();
         }
 
-        return topicTreeBuilder.buildTree(allTopics, (item, depth, children) -> {
-            TopicListView topic = (TopicListView) item;
-            return PublicTopicTreeNode.of(
-                    topic.uuid().toString(),
-                    topic.slug(),
-                    topic.name(),
-                    topic.sortOrder(),
-                    topic.questionCount(),
-                    children
-            );
-        });
+        return topicTreeBuilder.buildTree(allTopics, (topic, depth, children) ->
+                PublicTopicTreeNode.of(
+                        topic.uuid().toString(),
+                        topic.slug(),
+                        topic.name(),
+                        topic.sortOrder(),
+                        topic.questionCount(),
+                        children
+                ));
     }
 }

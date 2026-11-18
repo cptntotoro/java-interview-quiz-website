@@ -1,7 +1,6 @@
 package com.example.quiz.content.topic.repository;
 
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.topic.query.TopicDetailsView;
 import com.example.quiz.content.topic.query.TopicListView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,7 +63,7 @@ class PublicTopicQueryRepositoryTest {
                             TopicListView::questionCount)
                     .containsExactly(
                             uuid, "test-topic", "Test Topic", "Test Description",
-                            null, "PUBLISHED", 50, 0L);
+                            null, ContentStatus.PUBLISHED, 50, 0L);
         }
 
         @Test
@@ -226,22 +225,22 @@ class PublicTopicQueryRepositoryTest {
             insertTopic(uuid, "collections", "Collections", "Collections description",
                     parent, ContentStatus.PUBLISHED, 20);
 
-            Optional<TopicDetailsView> result = repository.findPublishedBySlug("collections");
+            Optional<TopicListView> result = repository.findPublishedBySlug("collections");
 
             assertThat(result).isPresent();
             assertThat(result.get())
                     .extracting(
-                            TopicDetailsView::uuid,
-                            TopicDetailsView::slug,
-                            TopicDetailsView::name,
-                            TopicDetailsView::description,
-                            TopicDetailsView::parentUuid,
-                            TopicDetailsView::status,
-                            TopicDetailsView::sortOrder,
-                            TopicDetailsView::questionCount)
+                            TopicListView::uuid,
+                            TopicListView::slug,
+                            TopicListView::name,
+                            TopicListView::description,
+                            TopicListView::parentUuid,
+                            TopicListView::status,
+                            TopicListView::sortOrder,
+                            TopicListView::questionCount)
                     .containsExactly(
                             uuid, "collections", "Collections", "Collections description",
-                            parent, "PUBLISHED", 20, 0L);
+                            parent, ContentStatus.PUBLISHED, 20, 0L);
         }
 
         @ParameterizedTest(name = "status = {0}")
@@ -286,7 +285,7 @@ class PublicTopicQueryRepositoryTest {
 
             assertThat(repository.findPublishedBySlug("java"))
                     .get()
-                    .extracting(TopicDetailsView::name)
+                    .extracting(TopicListView::name)
                     .isEqualTo("Java");
         }
 
@@ -299,7 +298,7 @@ class PublicTopicQueryRepositoryTest {
 
             assertThat(repository.findPublishedBySlug(slug))
                     .get()
-                    .extracting(TopicDetailsView::slug)
+                    .extracting(TopicListView::slug)
                     .isEqualTo(slug);
         }
 
@@ -311,7 +310,7 @@ class PublicTopicQueryRepositoryTest {
 
             insertTopic("long-topic", longName, longDescription, ContentStatus.PUBLISHED, 10);
 
-            Optional<TopicDetailsView> result = repository.findPublishedBySlug("long-topic");
+            Optional<TopicListView> result = repository.findPublishedBySlug("long-topic");
 
             assertThat(result).isPresent();
             assertThat(result.get().name()).hasSize(255);
@@ -323,7 +322,7 @@ class PublicTopicQueryRepositoryTest {
         void shouldMapNullDescription() {
             insertTopic("java", "Java", null, ContentStatus.PUBLISHED, 10);
 
-            TopicDetailsView topic = repository.findPublishedBySlug("java").orElseThrow();
+            TopicListView topic = repository.findPublishedBySlug("java").orElseThrow();
 
             assertThat(topic.description()).isNull();
         }
@@ -395,7 +394,7 @@ class PublicTopicQueryRepositoryTest {
             insertQuestion(java, "java-2", ContentStatus.PUBLISHED);
             insertQuestion(java, "java-archived", ContentStatus.ARCHIVED);
 
-            TopicDetailsView details = repository.findPublishedBySlug("java").orElseThrow();
+            TopicListView details = repository.findPublishedBySlug("java").orElseThrow();
 
             assertThat(details.questionCount()).isEqualTo(2L);
         }
@@ -448,7 +447,7 @@ class PublicTopicQueryRepositoryTest {
 
             insertTopic(weirdSlug, weirdName, "O'Reilly", ContentStatus.PUBLISHED, 10);
 
-            TopicDetailsView details = repository.findPublishedBySlug(weirdSlug).orElseThrow();
+            TopicListView details = repository.findPublishedBySlug(weirdSlug).orElseThrow();
 
             assertThat(details.name()).isEqualTo(weirdName);
             assertThat(details.description()).isEqualTo("O'Reilly");

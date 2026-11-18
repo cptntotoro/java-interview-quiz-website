@@ -47,11 +47,8 @@ class JpaTopicRepositoryTest {
         @Test
         @DisplayName("Сохраняет и читает все поля темы")
         void shouldSaveAndReadAllFields() {
-            Topic topic = newRootTopic("java", "Java");
-            topic.setDescription("Java description");
-            topic.setStatus(ContentStatus.PUBLISHED);
-            topic.setSortOrder(42);
-            topic.setPublishedAt(PUBLISHED_AT);
+            Topic topic = Topic.createDraft("java", "Java", "Java description", null, 42, FIXED_NOW);
+            topic.publish(PUBLISHED_AT);
 
             Topic saved = persist(topic);
 
@@ -73,7 +70,7 @@ class JpaTopicRepositoryTest {
                     .containsExactly(
                             saved.getUuid(), "java", "Java", "Java description",
                             null, ContentStatus.PUBLISHED, 42,
-                            FIXED_NOW, FIXED_NOW, PUBLISHED_AT);
+                            FIXED_NOW, PUBLISHED_AT, PUBLISHED_AT);
         }
 
         @Test
@@ -88,9 +85,7 @@ class JpaTopicRepositoryTest {
         @Test
         @DisplayName("Сохраняет null в необязательных полях")
         void shouldPersistNullOptionalFields() {
-            Topic topic = newRootTopic("java", "Java");
-            topic.setDescription(null);
-            topic.setPublishedAt(null);
+            Topic topic = Topic.createDraft("java", "Java", null, null, 10, FIXED_NOW);
 
             Topic saved = persist(topic);
             Topic found = repository.findById(saved.getUuid()).orElseThrow();
@@ -117,11 +112,8 @@ class JpaTopicRepositoryTest {
             Topic saved = persist(newRootTopic("java", "Java"));
 
             Topic loaded = repository.findById(saved.getUuid()).orElseThrow();
-            loaded.setName("Java Updated");
-            loaded.setDescription("Updated description");
-            loaded.setStatus(ContentStatus.ARCHIVED);
-            loaded.setSortOrder(99);
-            loaded.setUpdatedAt(PUBLISHED_AT);
+            loaded.updateDetails("Java Updated", "Updated description", 99, PUBLISHED_AT);
+            loaded.archive(PUBLISHED_AT, UUID.randomUUID());
             repository.saveAndFlush(loaded);
             entityManager.clear();
 
@@ -335,17 +327,9 @@ class JpaTopicRepositoryTest {
         @Test
         @DisplayName("Не фильтрует темы по статусу")
         void shouldNotFilterByStatus() {
-            Topic draft = newRootTopic("draft", "Draft");
-            draft.setStatus(ContentStatus.DRAFT);
-            persist(draft);
-
-            Topic published = newRootTopic("published", "Published");
-            published.setStatus(ContentStatus.PUBLISHED);
-            persist(published);
-
-            Topic archived = newRootTopic("archived", "Archived");
-            archived.setStatus(ContentStatus.ARCHIVED);
-            persist(archived);
+            persist(newRootTopic("draft", "Draft", ContentStatus.DRAFT));
+            persist(newRootTopic("published", "Published", ContentStatus.PUBLISHED));
+            persist(newRootTopic("archived", "Archived", ContentStatus.ARCHIVED));
 
             Set<String> result = repository.findExistingSlugs(
                     List.of("draft", "published", "archived"));
@@ -450,17 +434,9 @@ class JpaTopicRepositoryTest {
         @Test
         @DisplayName("Сортирует темы по sort_order")
         void shouldSortBySortOrder() {
-            Topic third = newRootTopic("third", "Third");
-            third.setSortOrder(30);
-            persist(third);
-
-            Topic first = newRootTopic("first", "First");
-            first.setSortOrder(10);
-            persist(first);
-
-            Topic second = newRootTopic("second", "Second");
-            second.setSortOrder(20);
-            persist(second);
+            persist(newTopic("third", "Third", null, ContentStatus.DRAFT, 30));
+            persist(newTopic("first", "First", null, ContentStatus.DRAFT, 10));
+            persist(newTopic("second", "Second", null, ContentStatus.DRAFT, 20));
 
             List<Topic> result = repository.findAllByStatusOrderBySortOrderAscUuidAsc(ContentStatus.DRAFT);
 
@@ -581,15 +557,21 @@ class JpaTopicRepositoryTest {
 
     private Topic newTopic(String slug, String name, UUID parentUuid,
                            ContentStatus status, int sortOrder) {
-        Topic topic = new Topic();
-        topic.setSlug(slug);
-        topic.setName(name);
-        topic.setDescription("Description for " + name);
-        topic.setParentUuid(parentUuid);
-        topic.setStatus(status);
-        topic.setSortOrder(sortOrder);
-        topic.setCreatedAt(FIXED_NOW);
-        topic.setUpdatedAt(FIXED_NOW);
+        Topic topic = Topic.createDraft(
+                slug,
+                name,
+                "Description for " + name,
+                parentUuid,
+                sortOrder,
+                FIXED_NOW
+        );
+
+        if (status == ContentStatus.PUBLISHED) {
+            topic.publish(FIXED_NOW);
+        } else if (status == ContentStatus.ARCHIVED) {
+            topic.archive(FIXED_NOW, UUID.randomUUID());
+        }
+
         return topic;
     }
 

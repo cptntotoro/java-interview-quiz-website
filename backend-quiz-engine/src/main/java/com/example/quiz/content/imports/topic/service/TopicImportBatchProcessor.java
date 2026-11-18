@@ -1,6 +1,5 @@
 package com.example.quiz.content.imports.topic.service;
 
-import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.imports.dto.ImportError;
 import com.example.quiz.content.imports.topic.model.TopicImportRow;
 import com.example.quiz.content.topic.entity.Topic;
@@ -84,29 +83,21 @@ public class TopicImportBatchProcessor {
     }
 
     private Topic createTopic(TopicImportRow row, UUID parentUuid, Instant now) {
-        Topic topic = new Topic();
-        topic.setSlug(row.slug());
-        topic.setName(row.name());
-        topic.setDescription(row.description());
-        topic.setParentUuid(parentUuid);
-        topic.setStatus(ContentStatus.DRAFT);
-        topic.setSortOrder(row.sortOrder() != null ? row.sortOrder() : 0);
-        topic.setCreatedAt(now);
-        topic.setUpdatedAt(now);
-
-        return topic;
+        return Topic.createDraft(
+                row.slug(),
+                row.name(),
+                row.description(),
+                parentUuid,
+                row.sortOrder() != null ? row.sortOrder() : 0,
+                now
+        );
     }
 
     private Topic updateTopic(Topic topic, TopicImportRow row, UUID parentUuid, Instant now) {
-        topic.setName(row.name());
-        topic.setDescription(row.description());
-        topic.setParentUuid(parentUuid);
+        int sortOrder = row.sortOrder() != null ? row.sortOrder() : topic.getSortOrder();
 
-        if (row.sortOrder() != null) {
-            topic.setSortOrder(row.sortOrder());
-        }
-
-        topic.setUpdatedAt(now);
+        topic.updateDetails(row.name(), row.description(), sortOrder, now);
+        topic.moveTo(parentUuid);
 
         return topic;
     }

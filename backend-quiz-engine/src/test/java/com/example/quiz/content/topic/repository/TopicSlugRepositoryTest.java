@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,13 +25,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
-@DisplayName("JdbcTopicSlugRepository")
-class JdbcTopicSlugRepositoryTest {
+@DisplayName("TopicSlugRepository")
+class TopicSlugRepositoryTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-01-01T10:00:00Z");
 
     @Autowired
-    @Qualifier("topicSlugRepository")
     private TopicSlugRepository repository;
 
     @Autowired
@@ -184,7 +182,7 @@ class JdbcTopicSlugRepositoryTest {
             Set<String> slugs = IntStream.range(0, 100)
                     .mapToObj(i -> "topic-" + i)
                     .collect(Collectors.toSet());
-            slugs.forEach(JdbcTopicSlugRepositoryTest.this::createTopic);
+            slugs.forEach(TopicSlugRepositoryTest.this::createTopic);
 
             Map<String, UUID> result = repository.findUuidsBySlug(slugs);
 

@@ -88,7 +88,45 @@ DRAFT → PUBLISHED → ARCHIVED
 
 - Опубликовать можно только из `DRAFT`
 - Архивировать можно из `DRAFT` или `PUBLISHED`
-- Из `ARCHIVED` нельзя вернуться обратно (только создание новой темы)
+- `restore` возвращает всю операцию архивации; если цепочка предков не опубликована, тема возвращается в `DRAFT`
+
+---
+
+## Архитектура домена
+
+### Сервисы
+
+| Сервис | Ответственность |
+|--------|-----------------|
+| `AdminTopicServiceImpl` | тонкий фасад для контроллера |
+| `AdminTopicQueryService` | список, тема по UUID, прямые дети |
+| `AdminTopicCreateService` | создание и batch create |
+| `AdminTopicUpdateService` | обновление и перемещение |
+| `AdminTopicLifecycleService` | publish, archive, restore, archive-impact |
+| `AdminTopicTreeService` | дерево и диагностика отфильтрованных веток |
+| `TopicHierarchyPolicy` | единые правила видимости и целостности иерархии |
+
+### Дерево тем
+
+- `TopicTreeSource` — контракт `uuid` / `parentUuid` / `sortOrder`
+- `TopicTreeBuilder<S extends TopicTreeSource, R>` — типизированный O(n)-строитель
+- `TopicNodeFactory<S, R>` — фабрика узлов без `Object` и приведений типов
+- `Topic` и `TopicListView` реализуют `TopicTreeSource`
+
+### Сущность `Topic`
+
+- создаётся только через `Topic.createDraft(...)`;
+- редактируется через `updateDetails` / `moveTo`;
+- статус меняется только доменными методами `publish`, `archive`, `restore`, `demoteToDraft`;
+- публичных сеттеров для `uuid` и `status` нет.
+
+### Репозитории
+
+- Spring Data JPA — интерфейс `Jpa*Repository` (требование фреймворка);
+- JDBC-репозитории — конкретные `@Repository`-классы: `*QueryRepository` для read-моделей,
+  `*Repository` для утилитарных запросов;
+- отдельный интерфейс вводится только при наличии нескольких реализаций;
+  интерфейс с единственным наследником не создаётся.
 
 ---
 
@@ -103,7 +141,9 @@ DRAFT → PUBLISHED → ARCHIVED
 | `POST`  | `/api/v1/admin/topics/batch`                            | Массовое создание (до 100 тем)        |
 | `PUT`   | `/api/v1/admin/topics/{uuid}`                           | Обновить тему                         |
 | `PATCH` | `/api/v1/admin/topics/{uuid}/publish`                   | Опубликовать тему                     |
-| `PATCH` | `/api/v1/admin/topics/{uuid}/archive`                   | Архивировать тему                     |
+| `PATCH` | `/api/v1/admin/topics/{uuid}/archive`                   | Каскадно архивировать тему            |
+| `PATCH` | `/api/v1/admin/topics/{uuid}/restore`                   | Восстановить операцию архивации       |
+| `GET`   | `/api/v1/admin/topics/{uuid}/archive-impact`            | Оценить влияние архивации             |
 | `GET`   | `/api/v1/admin/topics/{uuid}`                           | Получить тему по UUID                 |
 | `GET`   | `/api/v1/admin/topics/{uuid}/children`                  | Прямые дочерние темы                  |
 | `GET`   | `/api/v1/admin/topics/tree?status=PUBLISHED`            | Полное дерево тем                     |
@@ -274,10 +314,10 @@ java          → 150 вопросов (всех уровней вложенно
 
 **Особенности:**
 
-- Возвращает **только** темы со статусом `PUBLISHED`
-- Тема, чей родитель не опубликован, поднимается в корень (не теряется из дерева)
+- Возвращает **только** темы со статусом `PUBLISHED` и полностью опубликованной цепочкой предков
+- Тема с неопубликованным предком не попадает в публичное дерево (без «сирот» в корне)
 - Дети — неизменяемый список (immutable)
-- `questionCount` в публичном дереве не возвращается
+- `questionCount` — количество опубликованных вопросов непосредственно в теме
 - Кэшируется в памяти (TTL 10 минут, 50 записей)
 
 **Пример ответа:**
@@ -318,7 +358,7 @@ GET /actuator/metrics/cache.hitRate?tag=cache:topicTree
 - Максимальный размер: 50 записей
 - TTL: 10 минут
 - Ключ: `topicTree`
-- Инвалидация: после успешного коммита изменений тем (create/update/publish/archive)
+- Инвалидация: после успешного коммита изменений тем (create/update/publish/archive/restore)
 - Работает при `sync = true`, чтобы параллельные запросы не строили дерево повторно
 
 ---

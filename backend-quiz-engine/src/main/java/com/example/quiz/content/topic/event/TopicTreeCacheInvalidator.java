@@ -1,6 +1,5 @@
-package com.example.quiz.content.topic.service;
+package com.example.quiz.content.topic.event;
 
-import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
@@ -13,7 +12,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p>Если событие опубликовано вне транзакции (fallbackExecution), кэш очищается сразу.
  */
 @Component
-// TODO: Мб перенести в отдельную папку event
 public class TopicTreeCacheInvalidator {
 
     /**
@@ -30,6 +28,7 @@ public class TopicTreeCacheInvalidator {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onTopicTreeChanged(TopicTreeChangedEvent event) {
         Cache cache = cacheManager.getCache(TOPIC_TREE_CACHE);
+
         if (cache != null) {
             cache.clear();
         }

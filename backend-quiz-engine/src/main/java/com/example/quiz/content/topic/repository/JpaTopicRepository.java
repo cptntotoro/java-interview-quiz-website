@@ -119,4 +119,51 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
             GROUP BY q.topicUuid
             """)
     List<Object[]> countQuestionsByTopicUuidsRaw(@Param("topicUuids") Collection<UUID> topicUuids);
+
+    /**
+     * Заблокировать набор тем для операций над поддеревом.
+     *
+     * <p>Сортировка по UUID задаёт детерминированный порядок блокировок и снижает
+     * риск взаимных блокировок между конкурентными перемещениями.
+     *
+     * @param uuids UUID тем
+     * @return заблокированные темы
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT t FROM Topic t
+            WHERE t.uuid IN :uuids
+            ORDER BY t.uuid
+            """)
+    List<Topic> findAllByUuidInForUpdate(@Param("uuids") Collection<UUID> uuids);
+
+    /**
+     * Заблокировать все темы одной операции архивации.
+     *
+     * @param operationId идентификатор операции
+     * @return темы операции
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT t FROM Topic t
+            WHERE t.archiveOperationUuid = :operationId
+            ORDER BY t.uuid
+            """)
+    List<Topic> findAllByArchiveOperationUuidForUpdate(@Param("operationId") UUID operationId);
+
+    /**
+     * Подсчитать вопросы указанного статуса в наборе тем.
+     *
+     * @param topicUuids UUID тем
+     * @param status     статус вопросов
+     * @return количество вопросов
+     */
+    @Query("""
+            SELECT COUNT(q.uuid)
+            FROM Question q
+            WHERE q.topicUuid IN :topicUuids
+              AND q.status = :status
+            """)
+    long countQuestionsByTopicUuidsAndStatus(@Param("topicUuids") Collection<UUID> topicUuids,
+                                             @Param("status") ContentStatus status);
 }

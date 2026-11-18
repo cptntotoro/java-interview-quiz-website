@@ -3,7 +3,6 @@ package com.example.quiz.content.topic.service;
 import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
-import com.example.quiz.content.topic.query.TopicDetailsView;
 import com.example.quiz.content.topic.query.TopicListView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,6 +101,20 @@ class PublicTopicServiceTest {
 
             assertThat(service.findPublished()).isEmpty();
         }
+
+        @Test
+        @DisplayName("Не показывает опубликованную тему с неопубликованным предком")
+        void shouldExcludePublishedTopicWithUnpublishedAncestor() {
+            UUID draftRoot = insertTopic("java", null, null, ContentStatus.DRAFT, 10);
+            UUID publishedChild = insertTopic("core", null, draftRoot, ContentStatus.PUBLISHED, 20);
+            insertTopic("oop", null, publishedChild, ContentStatus.PUBLISHED, 30);
+
+            assertThat(service.findPublished()).extracting(TopicListView::slug)
+                    .doesNotContain("core", "oop");
+            assertThat(service.getTree()).isEmpty();
+            assertThatThrownBy(() -> service.findPublishedBySlug("core"))
+                    .isInstanceOf(TopicNotFoundException.class);
+        }
     }
 
     @Nested
@@ -116,7 +129,7 @@ class PublicTopicServiceTest {
             insertQuestion(child, "q1", ContentStatus.PUBLISHED);
             insertQuestion(child, "q2", ContentStatus.PUBLISHED);
 
-            TopicDetailsView details = service.findPublishedBySlug("core");
+            TopicListView details = service.findPublishedBySlug("core");
 
             assertThat(details.uuid()).isEqualTo(child);
             assertThat(details.parentUuid()).isEqualTo(parent);

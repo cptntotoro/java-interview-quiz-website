@@ -1,6 +1,5 @@
 package com.example.quiz.content.topic.controller;
 
-import com.example.quiz.content.topic.dto.PublicTopicDetailsResponse;
 import com.example.quiz.content.topic.dto.PublicTopicResponse;
 import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
 import com.example.quiz.content.topic.mapper.PublicTopicQueryMapper;
@@ -37,8 +36,8 @@ public class PublicTopicController {
     }
 
     @GetMapping("/{slug}")
-    public PublicTopicDetailsResponse findPublishedBySlug(@PathVariable String slug) {
-        return publicTopicQueryMapper.toDetailsResponse(publicTopicService.findPublishedBySlug(slug));
+    public PublicTopicResponse findPublishedBySlug(@PathVariable String slug) {
+        return publicTopicQueryMapper.toResponse(publicTopicService.findPublishedBySlug(slug));
     }
 
     @GetMapping("/tree")

@@ -131,6 +131,22 @@ class PublicQuestionQueryRepositoryTest {
                     .extracting(PublicQuestionListView::levelId)
                     .containsExactly((short) 1, (short) 3, (short) 5);
         }
+        @Test
+        @DisplayName("Скрывает вопросы опубликованной темы с неопубликованным предком")
+        void shouldHideQuestionsOfTopicWithUnpublishedAncestor() {
+            UUID draftRoot = insertTopic("java", ContentStatus.DRAFT);
+            UUID publishedChild = insertTopic("core", draftRoot, ContentStatus.PUBLISHED);
+            insertQuestion(publishedChild, "hidden-by-ancestor", 1, ContentStatus.PUBLISHED);
+
+            assertThat(repository.findPublished(
+                    null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    .isEmpty();
+            assertThat(repository.findPublishedByTopic(
+                    "core", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    .isEmpty();
+            assertThat(repository.findPublishedBySlug("hidden-by-ancestor")).isEmpty();
+            assertThat(repository.findPublishedAnswerBySlug("hidden-by-ancestor")).isEmpty();
+        }
     }
 
     @Nested
@@ -240,18 +256,23 @@ class PublicQuestionQueryRepositoryTest {
     }
 
     private UUID insertTopic(String slug, ContentStatus status) {
+        return insertTopic(slug, null, status);
+    }
+
+    private UUID insertTopic(String slug, UUID parentUuid, ContentStatus status) {
         UUID uuid = UUID.randomUUID();
         Timestamp now = Timestamp.from(FIXED_NOW);
 
         jdbcClient.sql("""
                         INSERT INTO topic (uuid, slug, name, description, parent_uuid,
                                            status, sort_order, created_at, updated_at, published_at)
-                        VALUES (CAST(? AS UUID), ?, ?, ?, NULL, ?, 10, ?, ?, NULL)
+                        VALUES (CAST(? AS UUID), ?, ?, ?, CAST(? AS UUID), ?, 10, ?, ?, NULL)
                         """)
                 .param(uuid.toString())
                 .param(slug)
                 .param("Topic " + slug)
                 .param("Description " + slug)
+                .param(parentUuid == null ? null : parentUuid.toString())
                 .param(status.name())
                 .param(now)
                 .param(now)

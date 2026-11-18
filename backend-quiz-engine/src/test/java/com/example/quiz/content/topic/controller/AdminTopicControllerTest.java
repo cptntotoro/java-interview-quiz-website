@@ -332,7 +332,24 @@ class AdminTopicControllerTest {
                     .andExpect(jsonPath("$[0].children[0].slug").value("core"))
                     .andExpect(jsonPath("$[0].children[0].questionCount").value(3))
                     .andExpect(jsonPath("$[0].children[0].children[0].slug").value("oop"))
-                    .andExpect(jsonPath("$[0].children[0].children[0].questionCount").value(1));
+                    .andExpect(jsonPath("$[0].children[0].children[0].questionCount").value(1))
+                    .andExpect(jsonPath("$[0].orphanReason").value("NONE"))
+                    .andExpect(jsonPath("$[0].children[0].parentStatus").value("DRAFT"));
+        }
+
+        @Test
+        @DisplayName("Отдаёт причину показа темы в корне при отфильтрованном родителе")
+        void shouldExposeOrphanReasonForFilteredParent() throws Exception {
+            UUID java = insertTopic("java", null, ContentStatus.DRAFT, 10);
+            UUID core = insertTopic("core", java, ContentStatus.DRAFT, 20);
+            insertTopic("oop", core, ContentStatus.PUBLISHED, 30);
+
+            mockMvc.perform(get("/api/v1/admin/topics/tree").param("status", "PUBLISHED"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].slug").value("oop"))
+                    .andExpect(jsonPath("$[0].parentStatus").value("DRAFT"))
+                    .andExpect(jsonPath("$[0].orphanReason").value("PARENT_FILTERED"));
         }
     }
 
@@ -397,6 +414,63 @@ class AdminTopicControllerTest {
                             .param("status", "PUBLISHED; DROP TABLE topic; --"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status").value(400));
+        }
+    }
+
+    @Nested
+    @DisplayName("Архивация и восстановление")
+    class ArchiveRestore {
+
+        @Test
+        @DisplayName("Оценивает влияние, архивирует поддерево и восстанавливает всю операцию")
+        void shouldExposeImpactArchiveAndRestoreWholeOperation() throws Exception {
+            UUID java = insertTopic("java", null, ContentStatus.PUBLISHED, 10);
+            UUID core = insertTopic("core", java, ContentStatus.PUBLISHED, 20);
+            insertTopic("oop", core, ContentStatus.DRAFT, 30);
+            insertQuestion(java, "q-java", ContentStatus.PUBLISHED);
+
+            mockMvc.perform(get("/api/v1/admin/topics/{uuid}/archive-impact", java))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.publishedTopics").value(2))
+                    .andExpect(jsonPath("$.publishedQuestions").value(1));
+
+            mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/archive", java))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.operationId").isNotEmpty())
+                    .andExpect(jsonPath("$.archivedTopics").value(2))
+                    .andExpect(jsonPath("$.hiddenPublishedQuestions").value(1));
+
+            mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/restore", core))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.restoredTopics").value(2))
+                    .andExpect(jsonPath("$.demotedToDraft").value(0));
+
+            mockMvc.perform(get("/api/v1/admin/topics/{uuid}", java))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("PUBLISHED"));
+            mockMvc.perform(get("/api/v1/admin/topics/{uuid}", core))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("PUBLISHED"));
+        }
+
+        @Test
+        @DisplayName("Возвращает 404 для оценки архивации несуществующей темы")
+        void shouldReturnNotFoundForImpactOfMissingTopic() throws Exception {
+            UUID missing = UUID.randomUUID();
+
+            mockMvc.perform(get("/api/v1/admin/topics/{uuid}/archive-impact", missing))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.status").value(404));
+        }
+
+        @Test
+        @DisplayName("Повторная архивация возвращает 409")
+        void shouldReturnConflictForArchivedTopic() throws Exception {
+            UUID archived = insertTopic("java", null, ContentStatus.ARCHIVED, 10);
+
+            mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/archive", archived))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409));
         }
     }
 
@@ -469,18 +543,23 @@ class AdminTopicControllerTest {
     }
 
     private void insertQuestion(UUID topicUuid, String slug) {
+        insertQuestion(topicUuid, slug, ContentStatus.DRAFT);
+    }
+
+    private void insertQuestion(UUID topicUuid, String slug, ContentStatus status) {
         Timestamp now = Timestamp.from(FIXED_NOW);
 
         jdbcClient.sql("""
                         INSERT INTO question (uuid, topic_uuid, slug, question, question_type,
                                               level_id, status, created_at, updated_at, published_at)
                         VALUES (CAST(? AS UUID), CAST(? AS UUID), ?, ?, 'FREE_TEXT',
-                                1, 'DRAFT', ?, ?, NULL)
+                                1, ?, ?, ?, NULL)
                         """)
                 .param(UUID.randomUUID().toString())
                 .param(topicUuid.toString())
                 .param(slug)
                 .param("Question " + slug)
+                .param(status.name())
                 .param(now)
                 .param(now)
                 .update();

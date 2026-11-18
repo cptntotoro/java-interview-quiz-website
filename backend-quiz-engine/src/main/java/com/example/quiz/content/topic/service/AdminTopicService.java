@@ -3,10 +3,7 @@ package com.example.quiz.content.topic.service;
 import com.example.quiz.common.dto.PageResponse;
 import com.example.quiz.common.query.SortDirection;
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.topic.dto.AdminTopicBatchCreateRequest;
-import com.example.quiz.content.topic.dto.TopicCreateRequest;
-import com.example.quiz.content.topic.dto.TopicTreeNode;
-import com.example.quiz.content.topic.dto.TopicUpdateRequest;
+import com.example.quiz.content.topic.dto.*;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.query.AdminTopicListView;
 
@@ -70,12 +67,31 @@ public interface AdminTopicService {
     Topic publish(UUID uuid);
 
     /**
-     * Архивировать тему
+     * Архивировать тему и всех её опубликованных потомков одной операцией.
+     *
+     * <p>DRAFT-потомки не меняются: они и так не видны публично. Операцию можно
+     * откатить через {@link #restore(UUID)}.
      *
      * @param uuid UUID темы
-     * @return тема
+     * @return результат архивации с идентификатором операции
      */
-    Topic archive(UUID uuid);
+    TopicArchiveResponse archive(UUID uuid);
+
+    /**
+     * Восстановить все темы операции архивации, в которую входила указанная тема.
+     *
+     * @param uuid UUID любой темы из операции
+     * @return результат восстановления
+     */
+    TopicRestoreResponse restore(UUID uuid);
+
+    /**
+     * Оценить, сколько опубликованных тем и вопросов будет скрыто при архивации.
+     *
+     * @param uuid UUID темы
+     * @return влияние архивации на публичный каталог
+     */
+    TopicArchiveImpactResponse getArchiveImpact(UUID uuid);
 
     /**
      * Получить тему по UUID

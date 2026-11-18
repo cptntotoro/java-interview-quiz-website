@@ -1,6 +1,6 @@
 package com.example.quiz.content.topic.repository;
 
-import com.example.quiz.content.topic.query.TopicDetailsView;
+import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.query.TopicListView;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -42,6 +42,14 @@ public class PublicTopicQueryRepository {
                                AND q.status = 'PUBLISHED') AS question_count
                         FROM topic t
                         WHERE t.status = 'PUBLISHED'
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM topic_path_map tpm
+                              JOIN topic ancestor ON ancestor.uuid = tpm.ancestor_uuid
+                              WHERE tpm.descendant_uuid = t.uuid
+                                AND tpm.depth > 0
+                                AND ancestor.status <> 'PUBLISHED'
+                          )
                         ORDER BY t.sort_order, t.uuid
                         """)
                 .query((rs, rowNum) -> new TopicListView(
@@ -50,7 +58,7 @@ public class PublicTopicQueryRepository {
                         rs.getString("name"),
                         rs.getString("description"),
                         rs.getObject("parent_uuid", UUID.class),
-                        rs.getString("status"),
+                        ContentStatus.valueOf(rs.getString("status")),
                         rs.getInt("sort_order"),
                         rs.getLong("question_count")
                 ))
@@ -61,9 +69,9 @@ public class PublicTopicQueryRepository {
      * Получить опубликованную тему по слагу
      *
      * @param slug слаг
-     * @return модель темы из БД для детального просмотра темы
+     * @return модель опубликованной темы, если найдена
      */
-    public Optional<TopicDetailsView> findPublishedBySlug(String slug) {
+    public Optional<TopicListView> findPublishedBySlug(String slug) {
         return jdbcClient.sql("""
                         SELECT
                             t.uuid,
@@ -80,15 +88,23 @@ public class PublicTopicQueryRepository {
                         FROM topic t
                         WHERE t.slug = :slug
                           AND t.status = 'PUBLISHED'
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM topic_path_map tpm
+                              JOIN topic ancestor ON ancestor.uuid = tpm.ancestor_uuid
+                              WHERE tpm.descendant_uuid = t.uuid
+                                AND tpm.depth > 0
+                                AND ancestor.status <> 'PUBLISHED'
+                          )
                         """)
                 .param("slug", slug)
-                .query((rs, rowNum) -> new TopicDetailsView(
+                .query((rs, rowNum) -> new TopicListView(
                         rs.getObject("uuid", UUID.class),
                         rs.getString("slug"),
                         rs.getString("name"),
                         rs.getString("description"),
                         rs.getObject("parent_uuid", UUID.class),
-                        rs.getString("status"),
+                        ContentStatus.valueOf(rs.getString("status")),
                         rs.getInt("sort_order"),
                         rs.getLong("question_count")
                 ))
