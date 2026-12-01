@@ -7,7 +7,9 @@ import com.example.quiz.content.question.entity.Question;
 import com.example.quiz.content.question.repository.QuestionRepository;
 import com.example.quiz.content.question.service.QuestionStructureService;
 import com.example.quiz.content.question.structure.QuestionStructureData;
+import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,10 +38,17 @@ public class QuestionImportBatchProcessor {
      */
     private final QuestionStructureService questionStructureService;
 
+    /**
+     * Публикатор событий: количество вопросов входит в дерево тем
+     */
+    private final ApplicationEventPublisher eventPublisher;
+
     public QuestionImportBatchProcessor(QuestionRepository questionRepository,
-                                        QuestionStructureService questionStructureService) {
+                                        QuestionStructureService questionStructureService,
+                                        ApplicationEventPublisher eventPublisher) {
         this.questionRepository = questionRepository;
         this.questionStructureService = questionStructureService;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -108,6 +117,7 @@ public class QuestionImportBatchProcessor {
         if (!questions.isEmpty()) {
             questionRepository.saveAll(questions);
             questionStructureService.saveAllQuestions(questions, structures);
+            eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
         return questions.size();
@@ -134,6 +144,7 @@ public class QuestionImportBatchProcessor {
         if (!questions.isEmpty()) {
             questionRepository.saveAll(questions);
             questionStructureService.replaceAllQuestions(questions, structures);
+            eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
         return questions.size();

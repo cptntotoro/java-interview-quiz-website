@@ -16,6 +16,21 @@ import java.util.UUID;
 @Repository
 public class AdminTopicQueryRepository {
 
+    private static final String SELECT_ALL = """
+            SELECT
+                uuid,
+                slug,
+                name,
+                description,
+                parent_uuid,
+                status,
+                sort_order,
+                created_at,
+                updated_at,
+                published_at
+            FROM topic
+            """;
+
     private final JdbcClient jdbcClient;
 
     public AdminTopicQueryRepository(JdbcClient jdbcClient) {
@@ -26,42 +41,30 @@ public class AdminTopicQueryRepository {
      * Получить страницу тем для админки
      *
      * <p>Репозиторий не обрезает результат: вызывающая сторона запрашивает на одну запись больше,
-     * чтобы определить наличие следующей страницы.
+     * чтобы определить наличие следующей страницы
+     *
+     * <p>Направление сортировки задаётся готовым фрагментом SQL по значению enum,
+     * а не подстановкой {@code SortDirection.name()}: переименование константы
+     * не должно менять текст запроса
      *
      * @param status    фильтр по статусу
      * @param offset    смещение от начала выборки (0-based)
      * @param limit     максимальное количество записей
      * @param direction направление сортировки
-     * @return список тем
+     * @return список тем; пустой список при некорректных {@code offset}/{@code limit}
      */
     public List<AdminTopicListView> find(ContentStatus status, long offset, int limit, SortDirection direction) {
         if (offset < 0 || limit <= 0) {
             return List.of();
         }
 
-        String sortDirection = direction.name();
-        String statusCondition = status == null ? "" : " AND status = ?";
+        String statusCondition = status == null ? "" : "WHERE status = ?\n";
+        String orderBy = switch (direction) {
+            case ASC -> "ORDER BY sort_order ASC, uuid ASC\n";
+            case DESC -> "ORDER BY sort_order DESC, uuid DESC\n";
+        };
 
-        String sql = """
-                SELECT
-                    uuid,
-                    slug,
-                    name,
-                    description,
-                    parent_uuid,
-                    status,
-                    sort_order,
-                    created_at,
-                    updated_at,
-                    published_at
-                FROM topic
-                WHERE 1 = 1
-                  %s
-                ORDER BY sort_order %s, uuid %s
-                LIMIT ? OFFSET ?
-                """.formatted(statusCondition, sortDirection, sortDirection);
-
-        JdbcClient.StatementSpec spec = jdbcClient.sql(sql);
+        JdbcClient.StatementSpec spec = jdbcClient.sql(SELECT_ALL + statusCondition + orderBy + "LIMIT ? OFFSET ?");
 
         if (status != null) {
             spec = spec.param(status.name());

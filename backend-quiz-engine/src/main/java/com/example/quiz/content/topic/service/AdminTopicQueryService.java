@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Чтение тем в админке.
+ * Сервис чтения тем в админке
  */
 @Service
 @Transactional(readOnly = true)
@@ -49,7 +49,7 @@ public class AdminTopicQueryService {
     }
 
     /**
-     * Получить темы с фильтром по статусу.
+     * Получить темы с фильтром по статусу
      *
      * @param status    фильтр по статусу
      * @param page      номер страницы (0-based)
@@ -76,7 +76,7 @@ public class AdminTopicQueryService {
     }
 
     /**
-     * Получить тему по UUID.
+     * Получить тему по UUID
      *
      * @param uuid UUID темы
      * @return тема
@@ -87,7 +87,7 @@ public class AdminTopicQueryService {
     }
 
     /**
-     * Получить прямые дочерние темы.
+     * Получить прямые дочерние темы
      *
      * @param parentUuid UUID родительской темы
      * @return дочерние темы, отсортированные по sortOrder и UUID

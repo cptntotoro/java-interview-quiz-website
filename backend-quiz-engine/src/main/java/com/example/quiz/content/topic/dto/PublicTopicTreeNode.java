@@ -7,7 +7,7 @@ import java.util.List;
  *
  * <p>Используется для навигации по темам на фронтенде.
  * Содержит минимальный набор полей: идентификатор, название, порядок сортировки,
- * количество вопросов и дочерние темы.
+ * количество вопросов и дочерние темы
  *
  * @param uuid          UUID темы
  * @param slug          слаг
@@ -20,7 +20,7 @@ public record PublicTopicTreeNode(
         String uuid,
         String slug,
         String name,
-        Integer sortOrder,
+        int sortOrder,
         long questionCount,
         List<PublicTopicTreeNode> children
 ) {
@@ -36,7 +36,7 @@ public record PublicTopicTreeNode(
      * @param children      список дочерних тем
      * @return новый узел дерева с immutable children
      */
-    public static PublicTopicTreeNode of(String uuid, String slug, String name, Integer sortOrder,
+    public static PublicTopicTreeNode of(String uuid, String slug, String name, int sortOrder,
                                          long questionCount, List<PublicTopicTreeNode> children) {
         return new PublicTopicTreeNode(uuid, slug, name, sortOrder, questionCount, List.copyOf(children));
     }

@@ -1,34 +1,62 @@
 package com.example.quiz.content.topic.service;
 
+import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.content.topic.dto.PublicTopicTreeNode;
 import com.example.quiz.content.topic.query.TopicListView;
+import com.example.quiz.content.topic.repository.PublicTopicQueryRepository;
+import com.example.quiz.content.topic.tree.TopicTreeBuilder;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
  * Публичный сервис тем
  */
-public interface PublicTopicService {
+@Service
+public class PublicTopicService {
 
     /**
-     * Получить опубликованные темы
-     *
-     * @return список моделей из БД для списка тем
+     * Репозиторий для чтения тем
      */
-    List<TopicListView> findPublished();
+    private final PublicTopicQueryRepository publicTopicQueryRepository;
 
     /**
-     * Найти опубликованную тему по слагу
-     *
-     * @param slug слаг
-     * @return модель опубликованной темы
+     * Строитель дерева тем
      */
-    TopicListView findPublishedBySlug(String slug);
+    private final TopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder;
 
-    /**
-     * Получить опубликованные темы в виде дерева
-     *
-     * @return корневые узлы дерева опубликованных тем
-     */
-    List<PublicTopicTreeNode> getTree();
+    public PublicTopicService(PublicTopicQueryRepository publicTopicQueryRepository,
+                              TopicTreeBuilder<TopicListView, PublicTopicTreeNode> topicTreeBuilder) {
+        this.publicTopicQueryRepository = publicTopicQueryRepository;
+        this.topicTreeBuilder = topicTreeBuilder;
+    }
+
+    public List<TopicListView> findPublished() {
+        return publicTopicQueryRepository.findPublished();
+    }
+
+    public TopicListView findPublishedBySlug(String slug) {
+        return publicTopicQueryRepository.findPublishedBySlug(slug)
+                .orElseThrow(() -> new TopicNotFoundException(slug));
+    }
+
+    @Cacheable(value = "topicTree", key = "'public:PUBLISHED'", sync = true)
+    public List<PublicTopicTreeNode> getTree() {
+        List<TopicListView> allTopics = publicTopicQueryRepository.findPublished();
+
+        if (allTopics.isEmpty()) {
+            return List.of();
+        }
+
+        return topicTreeBuilder.buildTree(allTopics, (topic, depth, children) ->
+                PublicTopicTreeNode.of(
+                        topic.uuid().toString(),
+                        topic.slug(),
+                        topic.name(),
+                        topic.sortOrder(),
+                        topic.questionCount(),
+                        children
+                ));
+    }
 }

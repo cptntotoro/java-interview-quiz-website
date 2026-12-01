@@ -15,9 +15,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -211,22 +213,6 @@ class JpaTopicRepositoryTest {
                     .get()
                     .extracting(Topic::getSlug)
                     .isEqualTo(slug);
-        }
-
-        @Test
-        @DisplayName("UUID по slug возвращается без загрузки сущности")
-        void shouldFindUuidBySlug() {
-            Topic saved = persist(newRootTopic("java", "Java"));
-
-            assertThat(repository.findUuidBySlug("java")).contains(saved.getUuid());
-        }
-
-        @Test
-        @DisplayName("UUID по неизвестному slug отсутствует")
-        void shouldReturnEmptyUuidForUnknownSlug() {
-            persist(newRootTopic("java", "Java"));
-
-            assertThat(repository.findUuidBySlug("kotlin")).isEmpty();
         }
     }
 
@@ -466,73 +452,6 @@ class JpaTopicRepositoryTest {
         }
     }
 
-    @Nested
-    @DisplayName("Подсчёт вопросов по темам")
-    class CountQuestions {
-
-        @Test
-        @DisplayName("Тема без вопросов отсутствует в мапе")
-        void shouldOmitTopicWithoutQuestions() {
-            Topic topic = persist(newRootTopic("java", "Java"));
-
-            Map<UUID, Long> result = repository.countQuestionsByTopicUuids(Set.of(topic.getUuid()));
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Считает все вопросы темы")
-        void shouldCountQuestions() {
-            Topic topic = persist(newRootTopic("java", "Java"));
-            createQuestion(topic.getUuid(), "question-1", ContentStatus.DRAFT);
-            createQuestion(topic.getUuid(), "question-2", ContentStatus.PUBLISHED);
-            createQuestion(topic.getUuid(), "question-3", ContentStatus.ARCHIVED);
-
-            Map<UUID, Long> result = repository.countQuestionsByTopicUuids(Set.of(topic.getUuid()));
-
-            assertThat(result).containsExactly(Map.entry(topic.getUuid(), 3L));
-        }
-
-        @Test
-        @DisplayName("Не учитывает вопросы других тем")
-        void shouldNotCountQuestionsOfOtherTopics() {
-            Topic java = persist(newRootTopic("java", "Java"));
-            Topic kotlin = persist(newRootTopic("kotlin", "Kotlin"));
-            createQuestion(java.getUuid(), "java-question", ContentStatus.DRAFT);
-            createQuestion(kotlin.getUuid(), "kotlin-question-1", ContentStatus.DRAFT);
-            createQuestion(kotlin.getUuid(), "kotlin-question-2", ContentStatus.DRAFT);
-
-            Map<UUID, Long> result = repository.countQuestionsByTopicUuids(
-                    Set.of(java.getUuid(), kotlin.getUuid()));
-
-            assertThat(result)
-                    .hasSize(2)
-                    .containsEntry(java.getUuid(), 1L)
-                    .containsEntry(kotlin.getUuid(), 2L);
-        }
-
-        @Test
-        @DisplayName("Возвращает только запрошенные темы")
-        void shouldReturnOnlyRequestedTopics() {
-            Topic java = persist(newRootTopic("java", "Java"));
-            Topic kotlin = persist(newRootTopic("kotlin", "Kotlin"));
-            createQuestion(java.getUuid(), "java-question", ContentStatus.DRAFT);
-            createQuestion(kotlin.getUuid(), "kotlin-question", ContentStatus.DRAFT);
-
-            Map<UUID, Long> result = repository.countQuestionsByTopicUuids(Set.of(java.getUuid()));
-
-            assertThat(result).containsOnlyKeys(java.getUuid());
-        }
-
-        @Test
-        @DisplayName("Пустая коллекция → пустая мапа")
-        void shouldReturnEmptyMapForEmptyCollection() {
-            persist(newRootTopic("java", "Java"));
-
-            assertThat(repository.countQuestionsByTopicUuids(Set.of())).isEmpty();
-        }
-    }
-
     private Topic persist(Topic topic) {
         Topic saved = repository.saveAndFlush(topic);
         entityManager.clear();
@@ -573,24 +492,5 @@ class JpaTopicRepositoryTest {
         }
 
         return topic;
-    }
-
-    private void createQuestion(UUID topicUuid, String slug, ContentStatus status) {
-        Timestamp now = Timestamp.from(FIXED_NOW);
-
-        jdbcClient.sql("""
-                        INSERT INTO question (uuid, topic_uuid, slug, question, question_type,
-                                              level_id, status, created_at, updated_at, published_at)
-                        VALUES (CAST(? AS UUID), CAST(? AS UUID), ?, ?, 'FREE_TEXT',
-                                1, ?, ?, ?, NULL)
-                        """)
-                .param(UUID.randomUUID().toString())
-                .param(topicUuid.toString())
-                .param(slug)
-                .param("Question " + slug)
-                .param(status.name())
-                .param(now)
-                .param(now)
-                .update();
     }
 }

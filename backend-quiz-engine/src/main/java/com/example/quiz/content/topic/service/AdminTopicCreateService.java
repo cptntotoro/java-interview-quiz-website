@@ -2,6 +2,7 @@ package com.example.quiz.content.topic.service;
 
 import com.example.quiz.common.exception.DuplicateSlugException;
 import com.example.quiz.common.exception.TopicNotFoundException;
+import com.example.quiz.content.topic.batch.TopicBatchPlanner;
 import com.example.quiz.content.topic.dto.AdminTopicBatchCreateRequest;
 import com.example.quiz.content.topic.dto.AdminTopicBatchItemRequest;
 import com.example.quiz.content.topic.dto.TopicCreateRequest;
@@ -13,12 +14,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Создание тем: одиночное и пакетное.
+ * Сервис создания тем: одиночное и пакетное
  */
 @Service
 public class AdminTopicCreateService {
@@ -38,16 +40,30 @@ public class AdminTopicCreateService {
      */
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Источник времени
+     */
+    private final Clock clock;
+
+    /**
+     * Правила видимости и целостности иерархии
+     */
+    private final TopicHierarchyPolicy hierarchyPolicy;
+
     public AdminTopicCreateService(JpaTopicRepository jpaTopicRepository,
                                    TopicSlugRepository topicSlugRepository,
-                                   ApplicationEventPublisher eventPublisher) {
+                                   ApplicationEventPublisher eventPublisher,
+                                   Clock clock,
+                                   TopicHierarchyPolicy hierarchyPolicy) {
         this.jpaTopicRepository = jpaTopicRepository;
         this.topicSlugRepository = topicSlugRepository;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
+        this.hierarchyPolicy = hierarchyPolicy;
     }
 
     /**
-     * Создать тему.
+     * Создать тему
      *
      * @param request DTO запроса на создание темы
      * @return созданная тема
@@ -58,8 +74,10 @@ public class AdminTopicCreateService {
             throw new DuplicateSlugException(request.slug());
         }
 
-        if (request.parentUuid() != null && !jpaTopicRepository.existsById(request.parentUuid())) {
-            throw new TopicNotFoundException(request.parentUuid());
+        if (request.parentUuid() != null) {
+            Topic parent = jpaTopicRepository.findById(request.parentUuid())
+                    .orElseThrow(() -> new TopicNotFoundException(request.parentUuid()));
+            hierarchyPolicy.validateParentAllowsNewTopic(parent);
         }
 
         Topic topic = Topic.createDraft(
@@ -68,7 +86,7 @@ public class AdminTopicCreateService {
                 request.description(),
                 request.parentUuid(),
                 0,
-                Instant.now()
+                Instant.now(clock)
         );
 
         Topic saved = jpaTopicRepository.save(topic);
@@ -77,11 +95,11 @@ public class AdminTopicCreateService {
     }
 
     /**
-     * Массово создать темы.
+     * Массово создать темы
      *
      * <p>Родитель задаётся через {@code parentSlug}. Родитель может быть создан
      * в этом же батче (в том числе позже ребёнка в списке) или уже существовать
-     * в БД. Вставка выполняется в топологическом порядке: родители раньше детей.
+     * в БД. Вставка выполняется в топологическом порядке: родители раньше детей
      *
      * @param request DTO запроса на массовое создание тем
      * @return созданные темы в порядке запроса
@@ -90,47 +108,35 @@ public class AdminTopicCreateService {
     public List<Topic> createBatch(AdminTopicBatchCreateRequest request) {
         List<AdminTopicBatchItemRequest> items = request.topics();
 
-        validateBatchSlugs(items);
-        validateExistingSlugs(items);
+        // планировщик проверяет уникальность slug внутри запроса и отсутствие циклов
+        TopicBatchPlanner.Plan plan = TopicBatchPlanner.plan(items);
+        Set<String> batchSlugs = plan.batchSlugs();
 
-        Set<String> batchSlugs = items.stream()
-                .map(AdminTopicBatchItemRequest::slug)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        validateExistingSlugs(items);
 
         // один bulk-запрос на всех внешних (уже существующих) родителей
         Map<String, UUID> externalParentUuids = resolveExternalParents(items, batchSlugs);
+        validateExternalParentsNotArchived(externalParentUuids);
 
-        // родители должны вставляться раньше детей, иначе триггер closure-таблицы
-        // не увидит связи родителя и ребёнок останется без предков
-        List<AdminTopicBatchItemRequest> ordered = topologicalOrder(items, batchSlugs);
-        Map<String, Integer> levelBySlug = buildInsertionLevels(ordered, batchSlugs);
-
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         Map<String, UUID> createdBySlug = new HashMap<>(items.size() * 2);
         Map<String, Topic> savedBySlug = new LinkedHashMap<>(items.size() * 2);
 
-        int maxLevel = levelBySlug.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-        for (int level = 0; level <= maxLevel; level++) {
-            List<Topic> levelTopics = new ArrayList<>();
+        for (List<AdminTopicBatchItemRequest> levelItems : plan.levels()) {
+            if (levelItems.isEmpty()) {
+                continue;
+            }
 
-            for (AdminTopicBatchItemRequest item : ordered) {
-                if (levelBySlug.get(item.slug()) != level) {
-                    continue;
-                }
-
-                UUID parentUuid = resolveParentUuid(item, batchSlugs, createdBySlug, externalParentUuids);
+            List<Topic> levelTopics = new ArrayList<>(levelItems.size());
+            for (AdminTopicBatchItemRequest item : levelItems) {
                 levelTopics.add(Topic.createDraft(
                         item.slug(),
                         item.name(),
                         item.description(),
-                        parentUuid,
+                        resolveParentUuid(item, batchSlugs, createdBySlug, externalParentUuids),
                         0,
                         now
                 ));
-            }
-
-            if (levelTopics.isEmpty()) {
-                continue;
             }
 
             // flush на каждом уровне гарантирует, что родители уже в БД
@@ -151,21 +157,6 @@ public class AdminTopicCreateService {
                 .toList();
     }
 
-    /**
-     * Проверить, что все слаги внутри запроса уникальны.
-     *
-     * @param items список DTO запросов на создание тем
-     */
-    private void validateBatchSlugs(List<AdminTopicBatchItemRequest> items) {
-        Set<String> slugs = items.stream()
-                .map(AdminTopicBatchItemRequest::slug)
-                .collect(Collectors.toSet());
-
-        if (slugs.size() != items.size()) {
-            throw new DuplicateSlugException("В запросе присутствуют одинаковые слаги");
-        }
-    }
-
     private void validateExistingSlugs(List<AdminTopicBatchItemRequest> items) {
         Set<String> slugs = items.stream()
                 .map(AdminTopicBatchItemRequest::slug)
@@ -174,17 +165,15 @@ public class AdminTopicCreateService {
         Set<String> existingSlugs = jpaTopicRepository.findExistingSlugs(slugs);
 
         if (!existingSlugs.isEmpty()) {
-            throw new DuplicateSlugException(
-                    "Темы с такими слагами уже существуют: " + existingSlugs
-            );
+            throw new DuplicateSlugException("Темы с такими слагами уже существуют: " + existingSlugs);
         }
     }
 
     /**
-     * Разрешить родителей, которые уже существуют в БД, одним bulk-запросом.
+     * Разрешить родителей, которые уже существуют в БД, одним bulk-запросом
      *
      * <p>Родители, объявленные в этом же батче, здесь не запрашиваются: их UUID
-     * ещё не известны, они будут созданы в порядке топологической сортировки.
+     * ещё не известны, они будут созданы в порядке топологической сортировки
      *
      * @param items      элементы батча
      * @param batchSlugs слаги всех элементов батча
@@ -216,108 +205,23 @@ public class AdminTopicCreateService {
     }
 
     /**
-     * Упорядочить элементы батча так, чтобы родители шли раньше детей.
+     * Проверить, что внешние родители не архивированы
      *
-     * <p>Используется алгоритм Кана. Порядок элементов внутри одного уровня
-     * сохраняется таким же, как в запросе.
-     *
-     * @param items      элементы батча
-     * @param batchSlugs слаги всех элементов батча
-     * @return элементы в топологическом порядке
-     * @throws IllegalArgumentException при ссылке темы на саму себя или цикле
+     * @param externalParentUuids мапа slug - UUID внешних родителей
+     * @throws IllegalStateException если хотя бы один родитель архивирован
      */
-    private List<AdminTopicBatchItemRequest> topologicalOrder(List<AdminTopicBatchItemRequest> items,
-                                                              Set<String> batchSlugs) {
-        Map<String, AdminTopicBatchItemRequest> bySlug = new LinkedHashMap<>(items.size() * 2);
-        Map<String, Integer> indegree = new LinkedHashMap<>(items.size() * 2);
-        Map<String, List<String>> childrenByParent = new HashMap<>(items.size() * 2);
-
-        for (AdminTopicBatchItemRequest item : items) {
-            bySlug.put(item.slug(), item);
-            indegree.put(item.slug(), 0);
+    private void validateExternalParentsNotArchived(Map<String, UUID> externalParentUuids) {
+        if (externalParentUuids.isEmpty()) {
+            return;
         }
 
-        for (AdminTopicBatchItemRequest item : items) {
-            String parentSlug = item.parentSlug();
-
-            if (parentSlug == null) {
-                continue;
-            }
-
-            if (parentSlug.equals(item.slug())) {
-                throw new IllegalArgumentException(
-                        "Тема не может быть собственным родителем: " + item.slug());
-            }
-
-            if (!batchSlugs.contains(parentSlug)) {
-                continue;
-            }
-
-            childrenByParent.computeIfAbsent(parentSlug, key -> new ArrayList<>()).add(item.slug());
-            indegree.merge(item.slug(), 1, Integer::sum);
+        for (Topic parent : jpaTopicRepository.findAllById(externalParentUuids.values())) {
+            hierarchyPolicy.validateParentAllowsNewTopic(parent);
         }
-
-        Deque<String> queue = new ArrayDeque<>();
-        for (AdminTopicBatchItemRequest item : items) {
-            if (indegree.get(item.slug()) == 0) {
-                queue.add(item.slug());
-            }
-        }
-
-        List<AdminTopicBatchItemRequest> ordered = new ArrayList<>(items.size());
-        while (!queue.isEmpty()) {
-            String slug = queue.poll();
-            ordered.add(bySlug.get(slug));
-
-            for (String childSlug : childrenByParent.getOrDefault(slug, List.of())) {
-                int remaining = indegree.merge(childSlug, -1, Integer::sum);
-                if (remaining == 0) {
-                    queue.add(childSlug);
-                }
-            }
-        }
-
-        if (ordered.size() != items.size()) {
-            List<String> cyclic = items.stream()
-                    .map(AdminTopicBatchItemRequest::slug)
-                    .filter(slug -> indegree.get(slug) > 0)
-                    .toList();
-
-            throw new IllegalArgumentException("Обнаружен цикл в иерархии тем: " + cyclic);
-        }
-
-        return ordered;
     }
 
     /**
-     * Вычислить уровень вставки для каждого элемента батча.
-     *
-     * <p>Уровень 0 — корневые темы и темы с внешним родителем. Уровень ребёнка
-     * всегда больше уровня родителя из этого же батча. Благодаря топологическому
-     * порядку уровень родителя уже известен к моменту обработки ребёнка.
-     *
-     * @param ordered    элементы в топологическом порядке
-     * @param batchSlugs слаги всех элементов батча
-     * @return мапа slug - уровень вставки
-     */
-    private Map<String, Integer> buildInsertionLevels(List<AdminTopicBatchItemRequest> ordered,
-                                                      Set<String> batchSlugs) {
-        Map<String, Integer> levels = new HashMap<>(ordered.size() * 2);
-
-        for (AdminTopicBatchItemRequest item : ordered) {
-            String parentSlug = item.parentSlug();
-            int level = parentSlug != null && batchSlugs.contains(parentSlug)
-                    ? levels.get(parentSlug) + 1
-                    : 0;
-
-            levels.put(item.slug(), level);
-        }
-
-        return levels;
-    }
-
-    /**
-     * Определить UUID родителя для элемента батча.
+     * Определить UUID родителя для элемента батча
      *
      * @param item                элемент батча
      * @param batchSlugs          слаги всех элементов батча
@@ -339,8 +243,7 @@ public class AdminTopicCreateService {
             UUID parentUuid = createdBySlug.get(parentSlug);
 
             if (parentUuid == null) {
-                throw new IllegalStateException(
-                        "Родительская тема ещё не создана: " + parentSlug);
+                throw new IllegalStateException("Родительская тема ещё не создана: " + parentSlug);
             }
 
             return parentUuid;

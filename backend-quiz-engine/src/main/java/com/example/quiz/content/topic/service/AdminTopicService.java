@@ -6,117 +6,96 @@ import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.dto.*;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.query.AdminTopicListView;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Сервис управления темами
+ * Фасад сервиса управления темами для контроллера
  */
-public interface AdminTopicService {
+@Service
+public class AdminTopicService {
 
     /**
-     * Получить темы с фильтром по статусу
-     *
-     * @param status    фильтр по статусу
-     * @param page      номер страницы (0-based)
-     * @param size      размер страницы
-     * @param direction направление сортировки
-     * @return страница тем
+     * Сервис чтения тем в админке
      */
-    PageResponse<AdminTopicListView> find(ContentStatus status, int page, int size, SortDirection direction);
+    private final AdminTopicQueryService queryService;
 
     /**
-     * Создать тему
-     *
-     * @param request DTO запроса на создание темы
-     * @return тема
+     * Сервис создания тем: одиночное и пакетное
      */
-    Topic create(TopicCreateRequest request);
+    private final AdminTopicCreateService createService;
 
     /**
-     * Массово создать темы
-     *
-     * <p>Родитель задаётся через {@code parentSlug}. Родитель может быть создан
-     * в этом же батче (в том числе позже ребёнка в списке) или уже существовать
-     * в БД. Вставка выполняется в топологическом порядке: родители раньше детей.
-     *
-     * @param request DTO запроса на массовое создание тем
-     * @return созданные темы в порядке запроса
+     * Сервис обновления темы и перемещение по иерархии
      */
-    List<Topic> createBatch(AdminTopicBatchCreateRequest request);
+    private final AdminTopicUpdateService updateService;
 
     /**
-     * Обновить тему
-     *
-     * <p>Полная замена: {@code parentUuid = null} делает тему корневой,
-     * {@code sortOrder = null} означает 0.
-     *
-     * @param uuid UUID темы
-     * @param request DTO запроса на обновление темы
-     * @return тема
+     * Сервис жизненного цикла темы: публикация, каскадная архивация и восстановление
      */
-    Topic update(UUID uuid, TopicUpdateRequest request);
+    private final AdminTopicLifecycleService lifecycleService;
 
     /**
-     * Опубликовать тему
-     *
-     * @param uuid UUID темы
-     * @return тема
+     * Сервис построения админского дерева тем
      */
-    Topic publish(UUID uuid);
+    private final AdminTopicTreeService treeService;
 
-    /**
-     * Архивировать тему и всех её опубликованных потомков одной операцией.
-     *
-     * <p>DRAFT-потомки не меняются: они и так не видны публично. Операцию можно
-     * откатить через {@link #restore(UUID)}.
-     *
-     * @param uuid UUID темы
-     * @return результат архивации с идентификатором операции
-     */
-    TopicArchiveResponse archive(UUID uuid);
+    public AdminTopicService(AdminTopicQueryService queryService,
+                             AdminTopicCreateService createService,
+                             AdminTopicUpdateService updateService,
+                             AdminTopicLifecycleService lifecycleService,
+                             AdminTopicTreeService treeService) {
+        this.queryService = queryService;
+        this.createService = createService;
+        this.updateService = updateService;
+        this.lifecycleService = lifecycleService;
+        this.treeService = treeService;
+    }
 
-    /**
-     * Восстановить все темы операции архивации, в которую входила указанная тема.
-     *
-     * @param uuid UUID любой темы из операции
-     * @return результат восстановления
-     */
-    TopicRestoreResponse restore(UUID uuid);
+    public PageResponse<AdminTopicListView> find(ContentStatus status, int page, int size,
+                                                 SortDirection direction) {
+        return queryService.find(status, page, size, direction);
+    }
 
-    /**
-     * Оценить, сколько опубликованных тем и вопросов будет скрыто при архивации.
-     *
-     * @param uuid UUID темы
-     * @return влияние архивации на публичный каталог
-     */
-    TopicArchiveImpactResponse getArchiveImpact(UUID uuid);
+    public Topic create(TopicCreateRequest request) {
+        return createService.create(request);
+    }
 
-    /**
-     * Получить тему по UUID
-     *
-     * @param uuid UUID темы
-     * @return тема
-     */
-    Topic findByUuid(UUID uuid);
+    public List<Topic> createBatch(AdminTopicBatchCreateRequest request) {
+        return createService.createBatch(request);
+    }
 
-    /**
-     * Получить прямые дочерние темы
-     *
-     * @param parentUuid UUID родительской темы
-     * @return дочерние темы, отсортированные по sortOrder и UUID
-     */
-    List<Topic> findChildren(UUID parentUuid);
+    public Topic update(UUID uuid, TopicUpdateRequest request) {
+        return updateService.update(uuid, request);
+    }
 
-    /**
-     * Получить дерево тем с фильтрацией по статусу
-     *
-     * <p>Возвращает темы в виде дерева с иерархической структурой.
-     * Используется для отображения дерева тем в админке и на фронтенде.
-     *
-     * @param status фильтр по статусу (по умолчанию PUBLISHED)
-     * @return список корневых узлов дерева (содержит все дочерние темы)
-     */
-    List<TopicTreeNode> getTopicTree(ContentStatus status);
+    public Topic publish(UUID uuid) {
+        return lifecycleService.publish(uuid);
+    }
+
+    public TopicArchiveResponse archive(UUID uuid) {
+        return lifecycleService.archive(uuid);
+    }
+
+    public TopicRestoreResponse restore(UUID uuid) {
+        return lifecycleService.restore(uuid);
+    }
+
+    public TopicArchiveImpactResponse getArchiveImpact(UUID uuid) {
+        return lifecycleService.getArchiveImpact(uuid);
+    }
+
+    public Topic findByUuid(UUID uuid) {
+        return queryService.findByUuid(uuid);
+    }
+
+    public List<Topic> findChildren(UUID parentUuid) {
+        return queryService.findChildren(parentUuid);
+    }
+
+    public List<TopicTreeNode> getTopicTree(ContentStatus status) {
+        return treeService.getTopicTree(status);
+    }
 }

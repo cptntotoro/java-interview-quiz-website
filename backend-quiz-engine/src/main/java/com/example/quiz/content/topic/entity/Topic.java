@@ -11,11 +11,13 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Тема.
+ * Тема
  *
  * <p>Сущность создаётся только через фабрику {@link #createDraft} и меняется
  * доменными методами: {@link #updateDetails}, {@link #moveTo}, {@link #publish},
- * {@link #archive}, {@link #restore}, {@link #demoteToDraft}. Публичных сеттеров
+ * {@link #archive}, {@link #restore}, {@link #demoteToDraft}. </p>
+ *
+ * <p>Публичных сеттеров
  * для {@code uuid} и {@code status} нет — идентификатор генерирует БД, а статус
  * меняется только по правилам жизненного цикла.
  */
@@ -60,7 +62,7 @@ public class Topic implements TopicTreeSource {
 
     /**
      * Статус темы до архивации. Заполняется только для архивных тем,
-     * чтобы можно было откатить операцию архивации.
+     * чтобы можно было откатить операцию архивации
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "archived_from_status", length = 20)
@@ -68,13 +70,13 @@ public class Topic implements TopicTreeSource {
 
     /**
      * Идентификатор операции архивации. Все темы, архивированные одним действием
-     * (сама тема и её опубликованные потомки), получают один и тот же UUID.
+     * (сама тема и её опубликованные потомки), получают один и тот же UUID
      */
     @Column(name = "archive_operation_uuid")
     private UUID archiveOperationUuid;
 
     /**
-     * Создать черновик темы.
+     * Создать черновик темы
      *
      * @param slug        слаг
      * @param name        название
@@ -118,7 +120,7 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Обновить редактируемые поля темы.
+     * Обновить редактируемые поля темы
      *
      * @param name        новое название
      * @param description новое описание
@@ -133,7 +135,7 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Перевести тему в PUBLISHED.
+     * Перевести тему в PUBLISHED
      *
      * @param now время перехода
      * @throws IllegalStateException если тема не в DRAFT
@@ -149,7 +151,7 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Архивировать тему в рамках операции.
+     * Архивировать тему в рамках операции
      *
      * @param now         время перехода
      * @param operationId идентификатор операции архивации
@@ -167,10 +169,10 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Восстановить тему после архивации.
+     * Восстановить тему после архивации
      *
      * <p>Возвращает статус, который был до архивации. Для legacy-записей без
-     * сохранённого статуса тема восстанавливается в DRAFT.
+     * сохранённого статуса тема восстанавливается в DRAFT
      *
      * @param now время перехода
      * @throws IllegalStateException если тема не ARCHIVED
@@ -192,7 +194,7 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Перевести тему в DRAFT, если после восстановления нарушаются правила видимости.
+     * Перевести тему в DRAFT, если после восстановления нарушаются правила видимости
      *
      * @param now время перехода
      */
@@ -203,11 +205,22 @@ public class Topic implements TopicTreeSource {
     }
 
     /**
-     * Переместить тему к новому родителю.
+     * Переместить тему к новому родителю
+     *
+     * <p>Метод меняет только указатель на прямого родителя; проверки видимости
+     * иерархии выполняет {@code TopicHierarchyPolicy} до вызова, а связи
+     * Closure Table пересчитывает триггер БД
      *
      * @param parentUuid UUID нового родителя или {@code null} для корня
+     * @param now        время изменения
+     * @throws IllegalArgumentException если тема назначена собственным родителем
      */
-    public void moveTo(UUID parentUuid) {
+    public void moveTo(UUID parentUuid, Instant now) {
+        if (parentUuid != null && parentUuid.equals(uuid)) {
+            throw new IllegalArgumentException("Тема не может быть собственным родителем");
+        }
+
         this.parentUuid = parentUuid;
+        this.updatedAt = now;
     }
 }

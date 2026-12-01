@@ -32,15 +32,6 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
     Optional<Topic> findBySlug(String slug);
 
     /**
-     * Найти UUID темы по слагу без загрузки сущности
-     *
-     * @param slug слаг
-     * @return UUID темы, если найдена
-     */
-    @Query("SELECT t.uuid FROM Topic t WHERE t.slug = :slug")
-    Optional<UUID> findUuidBySlug(@Param("slug") String slug);
-
-    /**
      * Получить список уже существующих слагов из коллекции
      *
      * @param slugs коллекция слагов для проверки
@@ -93,38 +84,10 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
     List<Topic> findAllByStatusOrderBySortOrderAscUuidAsc(ContentStatus status);
 
     /**
-     * Подсчитать количество вопросов для каждой темы
-     *
-     * <p>Возвращает мапу topic_uuid - questionCount. Темы без вопросов в мапу не попадают,
-     * вызывающая сторона подставляет 0. Учитываются вопросы всех статусов (админское дерево).
-     *
-     * @param topicUuids коллекция UUID тем
-     * @return мапа UUID темы - количество вопросов
-     */
-    default Map<UUID, Long> countQuestionsByTopicUuids(Collection<UUID> topicUuids) {
-        if (topicUuids.isEmpty()) {
-            return Map.of();
-        }
-
-        return countQuestionsByTopicUuidsRaw(topicUuids).stream()
-                .collect(java.util.stream.Collectors.toMap(
-                        row -> (UUID) row[0],
-                        row -> (Long) row[1]));
-    }
-
-    @Query("""
-            SELECT q.topicUuid, COUNT(q.uuid)
-            FROM Question q
-            WHERE q.topicUuid IN :topicUuids
-            GROUP BY q.topicUuid
-            """)
-    List<Object[]> countQuestionsByTopicUuidsRaw(@Param("topicUuids") Collection<UUID> topicUuids);
-
-    /**
-     * Заблокировать набор тем для операций над поддеревом.
+     * Заблокировать набор тем для операций над поддеревом
      *
      * <p>Сортировка по UUID задаёт детерминированный порядок блокировок и снижает
-     * риск взаимных блокировок между конкурентными перемещениями.
+     * риск взаимных блокировок между конкурентными перемещениями
      *
      * @param uuids UUID тем
      * @return заблокированные темы
@@ -138,7 +101,7 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
     List<Topic> findAllByUuidInForUpdate(@Param("uuids") Collection<UUID> uuids);
 
     /**
-     * Заблокировать все темы одной операции архивации.
+     * Заблокировать все темы одной операции архивации
      *
      * @param operationId идентификатор операции
      * @return темы операции
@@ -150,20 +113,4 @@ public interface JpaTopicRepository extends JpaRepository<Topic, UUID> {
             ORDER BY t.uuid
             """)
     List<Topic> findAllByArchiveOperationUuidForUpdate(@Param("operationId") UUID operationId);
-
-    /**
-     * Подсчитать вопросы указанного статуса в наборе тем.
-     *
-     * @param topicUuids UUID тем
-     * @param status     статус вопросов
-     * @return количество вопросов
-     */
-    @Query("""
-            SELECT COUNT(q.uuid)
-            FROM Question q
-            WHERE q.topicUuid IN :topicUuids
-              AND q.status = :status
-            """)
-    long countQuestionsByTopicUuidsAndStatus(@Param("topicUuids") Collection<UUID> topicUuids,
-                                             @Param("status") ContentStatus status);
 }

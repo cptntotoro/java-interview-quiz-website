@@ -99,53 +99,6 @@ class TopicServiceTest {
     }
 
     @Nested
-    @DisplayName("Разрешение slug в UUID")
-    class ResolveSlug {
-
-        @Test
-        @DisplayName("Возвращает UUID существующей темы")
-        void shouldResolveExistingSlug() {
-            UUID java = insertTopic("java");
-
-            assertThat(service.resolveSlugToUuid("java")).isEqualTo(java);
-        }
-
-        @Test
-        @DisplayName("Бросает 404 для неизвестного slug")
-        void shouldRejectUnknownSlug() {
-            assertThatThrownBy(() -> service.resolveSlugToUuid("unknown"))
-                    .isInstanceOf(TopicNotFoundException.class)
-                    .hasMessageContaining("unknown");
-        }
-
-        @Test
-        @DisplayName("Сравнивает slug с учётом регистра")
-        void shouldMatchSlugCaseSensitively() {
-            insertTopic("java");
-
-            assertThatThrownBy(() -> service.resolveSlugToUuid("JAVA"))
-                    .isInstanceOf(TopicNotFoundException.class);
-        }
-
-        @ParameterizedTest(name = "payload = {0}")
-        @ValueSource(strings = {
-                "' OR '1'='1",
-                "java' OR '1'='1' --",
-                "java'; DROP TABLE topic; --",
-                "'; SELECT pg_sleep(5); --"
-        })
-        @DisplayName("Не выполняет SQL-инъекцию в одиночном slug")
-        void shouldTreatInjectionPayloadAsData(String payload) {
-            insertTopic("java");
-
-            assertThatThrownBy(() -> service.resolveSlugToUuid(payload))
-                    .isInstanceOf(TopicNotFoundException.class);
-
-            assertThat(service.resolveSlugToUuid("java")).isNotNull();
-        }
-    }
-
-    @Nested
     @DisplayName("Пакетное разрешение slug")
     class ResolveSlugMap {
 

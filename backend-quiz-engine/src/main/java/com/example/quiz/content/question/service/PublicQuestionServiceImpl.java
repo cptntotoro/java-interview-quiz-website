@@ -26,7 +26,7 @@ public class PublicQuestionServiceImpl implements PublicQuestionService {
     private static final int MAX_PAGE = 10_000;
 
     /**
-     * Репозиторий для чтения опубликованных вопрсов
+     * Репозиторий для чтения опубликованных вопросов
      */
     private final PublicQuestionQueryRepository publicQuestionQueryRepository;
 

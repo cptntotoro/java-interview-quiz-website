@@ -3,16 +3,16 @@ package com.example.quiz.content.imports.topic.service;
 import com.example.quiz.content.imports.dto.ImportError;
 import com.example.quiz.content.imports.topic.model.TopicImportRow;
 import com.example.quiz.content.topic.entity.Topic;
+import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import com.example.quiz.content.topic.repository.JpaTopicRepository;
+import com.example.quiz.content.topic.service.TopicHierarchyPolicy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Пакетный процессор для импорта тем
@@ -28,8 +28,22 @@ public class TopicImportBatchProcessor {
      */
     private final JpaTopicRepository jpaTopicRepository;
 
-    public TopicImportBatchProcessor(JpaTopicRepository jpaTopicRepository) {
+    /**
+     * Правила видимости и целостности иерархии
+     */
+    private final TopicHierarchyPolicy hierarchyPolicy;
+
+    /**
+     * Публикатор событий изменения дерева тем
+     */
+    private final ApplicationEventPublisher eventPublisher;
+
+    public TopicImportBatchProcessor(JpaTopicRepository jpaTopicRepository,
+                                     TopicHierarchyPolicy hierarchyPolicy,
+                                     ApplicationEventPublisher eventPublisher) {
         this.jpaTopicRepository = jpaTopicRepository;
+        this.hierarchyPolicy = hierarchyPolicy;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -66,7 +80,7 @@ public class TopicImportBatchProcessor {
                 } else {
                     newTopics.add(topic);
                 }
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 errors.add(buildError(row, e.getMessage()));
             }
         }
@@ -77,12 +91,19 @@ public class TopicImportBatchProcessor {
 
         if (!allTopics.isEmpty()) {
             jpaTopicRepository.saveAll(allTopics);
+            eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
         return newTopics.size() + updateTopics.size();
     }
 
     private Topic createTopic(TopicImportRow row, UUID parentUuid, Instant now) {
+        if (parentUuid != null) {
+            Topic parent = jpaTopicRepository.findById(parentUuid)
+                    .orElseThrow(() -> new IllegalArgumentException("Родительская тема не найдена: " + parentUuid));
+            hierarchyPolicy.validateParentAllowsNewTopic(parent);
+        }
+
         return Topic.createDraft(
                 row.slug(),
                 row.name(),
@@ -96,10 +117,35 @@ public class TopicImportBatchProcessor {
     private Topic updateTopic(Topic topic, TopicImportRow row, UUID parentUuid, Instant now) {
         int sortOrder = row.sortOrder() != null ? row.sortOrder() : topic.getSortOrder();
 
+        if (!Objects.equals(topic.getParentUuid(), parentUuid)) {
+            validateMove(topic, parentUuid);
+            topic.moveTo(parentUuid, now);
+        }
+
         topic.updateDetails(row.name(), row.description(), sortOrder, now);
-        topic.moveTo(parentUuid);
 
         return topic;
+    }
+
+    /**
+     * Применить те же правила перемещения, что и админское обновление темы
+     *
+     * @param topic      перемещаемая тема
+     * @param parentUuid UUID нового родителя или {@code null} для корня
+     * @throws IllegalArgumentException если родитель не найден или перемещение создаёт цикл
+     * @throws IllegalStateException    если перемещение нарушает видимость иерархии
+     */
+    private void validateMove(Topic topic, UUID parentUuid) {
+        if (parentUuid == null) {
+            return;
+        }
+
+        hierarchyPolicy.validateNotOwnDescendant(topic, parentUuid);
+
+        Topic parent = jpaTopicRepository.findById(parentUuid)
+                .orElseThrow(() -> new IllegalArgumentException("Родительская тема не найдена: " + parentUuid));
+
+        hierarchyPolicy.validateMove(topic, parent);
     }
 
     private UUID resolveParentUuid(TopicImportRow row, Map<String, UUID> parentUuids) {

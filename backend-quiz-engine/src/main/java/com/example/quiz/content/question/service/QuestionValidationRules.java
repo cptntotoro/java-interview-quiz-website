@@ -8,20 +8,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Правила валидации структуры вопроса
- *
- * <p>Независимый от Spring и типов DTO набор бизнес-правил для вопросов.
- * Используется как доменными сервисами (AdminQuestionService),
- * так и импортными валидаторами (QuestionImportValidator).
- *
- * <p>Покрывает все типы вопросов:
- * <ul>
- *   <li>SINGLE_CHOICE / MULTIPLE_CHOICE — варианты ответа</li>
- *   <li>MATCHING — пары для сопоставления</li>
- *   <li>ORDERING — элементы последовательности</li>
- *   <li>FREE_TEXT / SELF_ASSESSMENT / DEFINITION_TO_TERM — текстовый ответ</li>
- *   <li>TRUE_FALSE / FIND_ERROR — частные случаи вариантов ответа</li>
- * </ul>
+ * Правила валидации структуры всех типов вопросов
  *
  * <p>Все методы бросают {@link IllegalArgumentException} при нарушении правил
  */
@@ -29,8 +16,6 @@ public final class QuestionValidationRules {
 
     private QuestionValidationRules() {
     }
-
-    // ==================== Варианты ответа ====================
 
     /**
      * Валидация вариантов ответа для SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, FIND_ERROR
@@ -48,11 +33,7 @@ public final class QuestionValidationRules {
      * @param options         список текстов вариантов ответа
      * @throws IllegalArgumentException при нарушении правил
      */
-    public static void validateOptions(
-            QuestionType type,
-            String referenceAnswer,
-            List<String> options
-    ) {
+    public static void validateOptions(QuestionType type, String referenceAnswer, List<String> options) {
         if (referenceAnswer != null && !referenceAnswer.isBlank()) {
             throw new IllegalArgumentException("Для структурированного вопроса referenceAnswer должен быть пустым");
         }
@@ -67,8 +48,6 @@ public final class QuestionValidationRules {
 
         validateUniqueOptionTexts(options);
     }
-
-    // ==================== Количество правильных вариантов ====================
 
     /**
      * Валидация количества правильных вариантов для SINGLE_CHOICE / TRUE_FALSE
@@ -106,8 +85,6 @@ public final class QuestionValidationRules {
             throw new IllegalArgumentException("Для FIND_ERROR должен быть указан хотя бы один ошибочный вариант");
         }
     }
-
-    // ==================== Валидация правильных вариантов (для импорта) ====================
 
     /**
      * Валидация правильных вариантов для SINGLE_CHOICE
@@ -170,8 +147,6 @@ public final class QuestionValidationRules {
         }
     }
 
-    // ==================== MATCHING ====================
-
     /**
      * Валидация пар для сопоставления (MATCHING)
      *
@@ -220,8 +195,6 @@ public final class QuestionValidationRules {
         }
     }
 
-    // ==================== ORDERING ====================
-
     /**
      * Валидация элементов последовательности (ORDERING)
      *
@@ -259,8 +232,6 @@ public final class QuestionValidationRules {
         }
     }
 
-    // ==================== TEXT ANSWER ====================
-
     /**
      * Валидация текстового ответа (FREE_TEXT, SELF_ASSESSMENT, DEFINITION_TO_TERM)
      *
@@ -274,8 +245,6 @@ public final class QuestionValidationRules {
             throw new IllegalArgumentException("Для текстового вопроса необходимо указать referenceAnswer");
         }
     }
-
-    // ==================== CROSS-FIELD VALIDATION (Admin API) ====================
 
     /**
      * Валидация cross-field правил для Admin API
@@ -367,8 +336,6 @@ public final class QuestionValidationRules {
     private static boolean hasValues(List<?> values) {
         return values != null && !values.isEmpty();
     }
-
-    // ==================== Вспомогательные методы ====================
 
     /**
      * Проверить уникальность текстов вариантов

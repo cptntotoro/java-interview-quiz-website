@@ -3,7 +3,7 @@ package com.example.quiz.content.topic.tree;
 import java.util.List;
 
 /**
- * Фабрика для создания узлов дерева тем.
+ * Фабрика для создания узлов дерева тем
  *
  * @param <S> тип входного элемента, реализующий {@link TopicTreeSource}
  * @param <R> тип результирующего узла дерева
@@ -12,7 +12,7 @@ import java.util.List;
 public interface TopicNodeFactory<S extends TopicTreeSource, R> {
 
     /**
-     * Создать узел дерева.
+     * Создать узел дерева
      *
      * @param item     входной элемент
      * @param depth    глубина в дереве

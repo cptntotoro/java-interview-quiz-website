@@ -119,6 +119,16 @@ class AdminTopicServiceTest {
                     .isInstanceOf(TopicNotFoundException.class)
                     .hasMessageContaining(missing.toString());
         }
+
+        @Test
+        @DisplayName("Отклоняет создание темы под архивным родителем")
+        void shouldRejectArchivedParent() {
+            UUID archived = insertTopic("kotlin", null, ContentStatus.ARCHIVED, 10);
+
+            assertThatThrownBy(() -> service.create(new TopicCreateRequest("core", "Core", null, archived)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("архивной");
+        }
     }
 
     @Nested
@@ -205,8 +215,8 @@ class AdminTopicServiceTest {
                     item("core", "Core", "java")
             )));
 
-            UUID core = jpaTopicRepository.findUuidBySlug("core").orElseThrow();
-            UUID oop = jpaTopicRepository.findUuidBySlug("oop").orElseThrow();
+            UUID core = jpaTopicRepository.findBySlug("core").orElseThrow().getUuid();
+            UUID oop = jpaTopicRepository.findBySlug("oop").orElseThrow().getUuid();
 
             entityManager.flush();
 
@@ -239,6 +249,23 @@ class AdminTopicServiceTest {
             assertThatThrownBy(() -> service.createBatch(request))
                     .isInstanceOf(TopicNotFoundException.class)
                     .hasMessageContaining("missing");
+        }
+
+        @Test
+        @DisplayName("Отклоняет батч, если внешний родитель архивирован")
+        void shouldRejectArchivedExternalParent() {
+            insertTopic("kotlin", null, ContentStatus.ARCHIVED, 10);
+
+            AdminTopicBatchCreateRequest request = new AdminTopicBatchCreateRequest(List.of(
+                    item("valid", "Valid", null),
+                    item("core", "Core", "kotlin")
+            ));
+
+            assertThatThrownBy(() -> service.createBatch(request))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("архивной");
+
+            assertThat(jpaTopicRepository.findExistingSlugs(Set.of("valid", "core"))).isEmpty();
         }
 
         @Test
@@ -555,8 +582,8 @@ class AdminTopicServiceTest {
         }
 
         @Test
-        @DisplayName("Каскадно архивирует опубликованных потомков и не трогает черновики")
-        void shouldArchivePublishedDescendantsAndKeepDrafts() {
+        @DisplayName("Каскадно архивирует опубликованных и черновых потомков")
+        void shouldArchiveAllDescendantsIncludingDrafts() {
             UUID java = insertTopic("java", null, ContentStatus.PUBLISHED, 10);
             UUID core = insertTopic("core", java, ContentStatus.PUBLISHED, 20);
             UUID oop = insertTopic("oop", core, ContentStatus.DRAFT, 30);
@@ -570,36 +597,68 @@ class AdminTopicServiceTest {
 
             Topic archivedJava = jpaTopicRepository.findById(java).orElseThrow();
             Topic archivedCore = jpaTopicRepository.findById(core).orElseThrow();
+            Topic archivedOop = jpaTopicRepository.findById(oop).orElseThrow();
 
             assertThat(response.operationId()).isNotNull();
-            assertThat(response.archivedTopics()).isEqualTo(2);
+            assertThat(response.archivedTopics()).isEqualTo(3);
             assertThat(response.hiddenPublishedQuestions()).isEqualTo(2);
 
             assertThat(archivedJava.getStatus()).isEqualTo(ContentStatus.ARCHIVED);
             assertThat(archivedCore.getStatus()).isEqualTo(ContentStatus.ARCHIVED);
+            assertThat(archivedOop.getStatus()).isEqualTo(ContentStatus.ARCHIVED);
+
             assertThat(archivedJava.getArchivedFromStatus()).isEqualTo(ContentStatus.PUBLISHED);
+            assertThat(archivedCore.getArchivedFromStatus()).isEqualTo(ContentStatus.PUBLISHED);
+            assertThat(archivedOop.getArchivedFromStatus()).isEqualTo(ContentStatus.DRAFT);
+
             assertThat(archivedJava.getArchiveOperationUuid()).isEqualTo(response.operationId());
             assertThat(archivedCore.getArchiveOperationUuid()).isEqualTo(response.operationId());
+            assertThat(archivedOop.getArchiveOperationUuid()).isEqualTo(response.operationId());
 
-            assertThat(jpaTopicRepository.findById(oop).orElseThrow().getStatus())
-                    .isEqualTo(ContentStatus.DRAFT);
             assertThat(jpaTopicRepository.findById(kotlin).orElseThrow().getStatus())
                     .isEqualTo(ContentStatus.DRAFT);
         }
 
         @Test
-        @DisplayName("Архивация черновика архивирует только его самого")
-        void shouldArchiveOnlyDraftTopic() {
+        @DisplayName("Архивация черновика каскадно архивирует всё DRAFT-поддерево")
+        void shouldArchiveDraftSubtree() {
             UUID java = insertTopic("java", null, ContentStatus.DRAFT, 10);
             UUID core = insertTopic("core", java, ContentStatus.DRAFT, 20);
 
             TopicArchiveResponse response = service.archive(java);
 
-            assertThat(response.archivedTopics()).isEqualTo(1);
-            assertThat(jpaTopicRepository.findById(java).orElseThrow().getArchivedFromStatus())
+            assertThat(response.archivedTopics()).isEqualTo(2);
+            assertThat(response.hiddenPublishedQuestions()).isZero();
+
+            Topic archivedJava = jpaTopicRepository.findById(java).orElseThrow();
+            Topic archivedCore = jpaTopicRepository.findById(core).orElseThrow();
+
+            assertThat(archivedJava.getStatus()).isEqualTo(ContentStatus.ARCHIVED);
+            assertThat(archivedCore.getStatus()).isEqualTo(ContentStatus.ARCHIVED);
+            assertThat(archivedJava.getArchivedFromStatus()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(archivedCore.getArchivedFromStatus()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(archivedCore.getArchiveOperationUuid()).isEqualTo(response.operationId());
+        }
+
+        @Test
+        @DisplayName("Не перезахватывает потомка из другой операции архивации")
+        void shouldNotReattachDescendantArchivedByAnotherOperation() {
+            UUID java = insertTopic("java", null, ContentStatus.DRAFT, 10);
+            UUID core = insertTopic("core", java, ContentStatus.DRAFT, 20);
+
+            TopicArchiveResponse coreArchive = service.archive(core);
+            TopicArchiveResponse javaArchive = service.archive(java);
+
+            assertThat(javaArchive.archivedTopics()).isEqualTo(1);
+            assertThat(jpaTopicRepository.findById(core).orElseThrow().getArchiveOperationUuid())
+                    .isEqualTo(coreArchive.operationId());
+
+            service.restore(java);
+
+            assertThat(jpaTopicRepository.findById(java).orElseThrow().getStatus())
                     .isEqualTo(ContentStatus.DRAFT);
             assertThat(jpaTopicRepository.findById(core).orElseThrow().getStatus())
-                    .isEqualTo(ContentStatus.DRAFT);
+                    .isEqualTo(ContentStatus.ARCHIVED);
         }
 
         @Test
@@ -607,21 +666,42 @@ class AdminTopicServiceTest {
         void shouldRestoreWholeArchiveOperation() {
             UUID java = insertTopic("java", null, ContentStatus.PUBLISHED, 10);
             UUID core = insertTopic("core", java, ContentStatus.PUBLISHED, 20);
+            UUID oop = insertTopic("oop", core, ContentStatus.DRAFT, 30);
 
             service.archive(java);
             TopicRestoreResponse restored = service.restore(core);
 
-            assertThat(restored.restoredTopics()).isEqualTo(2);
+            assertThat(restored.restoredTopics()).isEqualTo(3);
             assertThat(restored.demotedToDraft()).isZero();
 
             Topic restoredJava = jpaTopicRepository.findById(java).orElseThrow();
             Topic restoredCore = jpaTopicRepository.findById(core).orElseThrow();
+            Topic restoredOop = jpaTopicRepository.findById(oop).orElseThrow();
 
             assertThat(restoredJava.getStatus()).isEqualTo(ContentStatus.PUBLISHED);
             assertThat(restoredCore.getStatus()).isEqualTo(ContentStatus.PUBLISHED);
+            assertThat(restoredOop.getStatus()).isEqualTo(ContentStatus.DRAFT);
             assertThat(restoredJava.getArchiveOperationUuid()).isNull();
             assertThat(restoredCore.getArchiveOperationUuid()).isNull();
+            assertThat(restoredOop.getArchiveOperationUuid()).isNull();
             assertThat(restoredJava.getArchivedFromStatus()).isNull();
+        }
+
+        @Test
+        @DisplayName("Отклоняет восстановление, если вне операции остался архивный предок")
+        void shouldRejectRestoreWhenAncestorIsArchivedByAnotherOperation() {
+            UUID java = insertTopic("java", null, ContentStatus.DRAFT, 10);
+            UUID core = insertTopic("core", java, ContentStatus.DRAFT, 20);
+
+            service.archive(core);
+            service.archive(java);
+
+            assertThatThrownBy(() -> service.restore(core))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("предк");
+
+            assertThat(jpaTopicRepository.findById(core).orElseThrow().getStatus())
+                    .isEqualTo(ContentStatus.ARCHIVED);
         }
 
         @Test
@@ -957,6 +1037,20 @@ class AdminTopicServiceTest {
             assertThat(tree).hasSize(1);
             assertThat(tree.get(0).parentStatus()).isNull();
             assertThat(tree.get(0).orphanReason()).isEqualTo(OrphanReason.NONE);
+        }
+
+        @Test
+        @DisplayName("Узел с родителем в дереве не считается сиротой")
+        void shouldMarkNestedNodeAsNotOrphan() {
+            UUID java = insertTopic("java", null, ContentStatus.DRAFT, 10);
+            insertTopic("core", java, ContentStatus.DRAFT, 20);
+            entityManager.clear();
+
+            TopicTreeNode javaNode = service.getTopicTree(ContentStatus.DRAFT).get(0);
+            TopicTreeNode coreNode = javaNode.children().get(0);
+
+            assertThat(coreNode.parentStatus()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(coreNode.orphanReason()).isEqualTo(OrphanReason.NONE);
         }
 
         @Test

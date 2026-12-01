@@ -15,7 +15,9 @@ import com.example.quiz.content.question.query.AdminQuestionListView;
 import com.example.quiz.content.question.query.QuestionSortField;
 import com.example.quiz.content.question.repository.AdminQuestionQueryRepository;
 import com.example.quiz.content.question.repository.QuestionRepository;
+import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import com.example.quiz.content.topic.service.TopicService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,15 +66,22 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
      */
     private final QuestionStructureValidator questionStructureValidator;
 
+    /**
+     * Публикатор событий: количество вопросов входит в дерево тем
+     */
+    private final ApplicationEventPublisher eventPublisher;
+
     public AdminQuestionServiceImpl(QuestionRepository questionRepository, TopicService topicService,
                                     AdminQuestionQueryRepository questionQueryRepository,
                                     QuestionStructureService questionStructureService,
-                                    QuestionStructureValidator questionStructureValidator) {
+                                    QuestionStructureValidator questionStructureValidator,
+                                    ApplicationEventPublisher eventPublisher) {
         this.questionRepository = questionRepository;
         this.topicService = topicService;
         this.questionQueryRepository = questionQueryRepository;
         this.questionStructureService = questionStructureService;
         this.questionStructureValidator = questionStructureValidator;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -107,6 +116,7 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
         Question savedQuestion = questionRepository.save(question);
         questionStructureService.save(savedQuestion.getUuid(), request);
 
+        publishTreeChanged();
         return savedQuestion;
     }
 
@@ -135,6 +145,7 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
             );
         }
 
+        publishTreeChanged();
         return savedQuestions;
     }
 
@@ -159,6 +170,7 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
 
         questionStructureService.replace(uuid, request);
 
+        publishTreeChanged();
         return savedQuestion;
     }
 
@@ -177,7 +189,9 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
         question.setPublishedAt(now);
         question.setUpdatedAt(now);
 
-        return questionRepository.save(question);
+        Question saved = questionRepository.save(question);
+        publishTreeChanged();
+        return saved;
     }
 
     @Transactional
@@ -202,9 +216,7 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
 
         for (Question question : questions) {
             if (!question.getStatus().canPublish()) {
-                throw new IllegalStateException(
-                        "Только вопросы из черновика могут быть опубликованы: " + question.getUuid()
-                );
+                throw new IllegalStateException("Только вопросы из черновика могут быть опубликованы: " + question.getUuid());
             }
 
             question.setStatus(ContentStatus.PUBLISHED);
@@ -212,7 +224,9 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
             question.setUpdatedAt(now);
         }
 
-        return questionRepository.saveAll(questions);
+        List<Question> saved = questionRepository.saveAll(questions);
+        publishTreeChanged();
+        return saved;
     }
 
     @Transactional
@@ -227,7 +241,9 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
         question.setStatus(ContentStatus.ARCHIVED);
         question.setUpdatedAt(Instant.now());
 
-        return questionRepository.save(question);
+        Question saved = questionRepository.save(question);
+        publishTreeChanged();
+        return saved;
     }
 
     @Override
@@ -267,9 +283,7 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
         Set<String> existingSlugs = questionRepository.findExistingSlugs(slugs);
 
         if (!existingSlugs.isEmpty()) {
-            throw new DuplicateSlugException(
-                    "Вопросы с такими слагами уже существуют: " + existingSlugs
-            );
+            throw new DuplicateSlugException("Вопросы с такими слагами уже существуют: " + existingSlugs);
         }
     }
 
@@ -298,7 +312,17 @@ public class AdminQuestionServiceImpl implements AdminQuestionService {
             throw new DuplicateSlugException(slug);
         }
     }
-    
+
+    /**
+     * Сообщить, что изменилось количество вопросов в темах
+     *
+     * <p>Дерево тем кэшируется вместе с {@code questionCount}, поэтому любая
+     * мутация вопроса должна инвалидировать кэш так же, как мутация темы
+     */
+    private void publishTreeChanged() {
+        eventPublisher.publishEvent(new TopicTreeChangedEvent());
+    }
+
     private Question findQuestion(UUID uuid) {
         return questionRepository.findById(uuid)
                 .orElseThrow(() -> new QuestionNotFoundException(uuid));

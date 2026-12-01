@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -157,55 +156,6 @@ class TopicPathMapRepositoryTest {
     }
 
     @Nested
-    @DisplayName("Глубина вложенности")
-    class Depth {
-
-        @Test
-        @DisplayName("Прямой ребёнок имеет глубину 1")
-        void shouldReturnOneForDirectChild() {
-            UUID java = createTopic("java", null);
-            UUID core = createTopic("core", java);
-
-            assertThat(repository.findDepth(java, core)).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("Внук имеет глубину 2")
-        void shouldReturnTwoForGrandchild() {
-            UUID java = createTopic("java", null);
-            UUID core = createTopic("core", java);
-            UUID oop = createTopic("oop", core);
-
-            assertThat(repository.findDepth(java, oop)).isEqualTo(2);
-        }
-
-        @Test
-        @DisplayName("Тема относительно самой себя имеет глубину 0")
-        void shouldReturnZeroForSelf() {
-            UUID java = createTopic("java", null);
-
-            assertThat(repository.findDepth(java, java)).isZero();
-        }
-
-        @Test
-        @DisplayName("Несвязанная тема имеет глубину 0")
-        void shouldReturnZeroForUnrelatedTopic() {
-            UUID java = createTopic("java", null);
-            UUID kotlin = createTopic("kotlin", null);
-
-            assertThat(repository.findDepth(java, kotlin)).isZero();
-        }
-
-        @Test
-        @DisplayName("Несуществующая тема имеет глубину 0")
-        void shouldReturnZeroForNonExistentTopic() {
-            UUID java = createTopic("java", null);
-
-            assertThat(repository.findDepth(java, UUID.randomUUID())).isZero();
-        }
-    }
-
-    @Nested
     @DisplayName("Проверка потомка")
     class IsDescendant {
 
@@ -261,58 +211,6 @@ class TopicPathMapRepositoryTest {
     }
 
     @Nested
-    @DisplayName("Прямые дети")
-    class DirectChildren {
-
-        @Test
-        @DisplayName("Возвращает только детей первого уровня")
-        void shouldReturnOnlyDirectChildren() {
-            UUID java = createTopic("java", null);
-            UUID core = createTopic("core", java);
-            UUID collections = createTopic("collections", java);
-            UUID oop = createTopic("oop", core);
-
-            List<UUID> children = repository.findDirectChildUuids(java);
-
-            assertThat(children).containsExactlyInAnyOrder(core, collections);
-            assertThat(children).doesNotContain(oop);
-        }
-
-        @Test
-        @DisplayName("Сортирует детей по uuid")
-        void shouldSortChildrenByUuid() {
-            UUID java = createTopic("java", null);
-            UUID first = UUID.fromString("00000000-0000-0000-0000-000000000001");
-            UUID second = UUID.fromString("00000000-0000-0000-0000-000000000002");
-            UUID third = UUID.fromString("00000000-0000-0000-0000-000000000003");
-
-            createTopic(third, "third", java);
-            createTopic(first, "first", java);
-            createTopic(second, "second", java);
-
-            assertThat(repository.findDirectChildUuids(java))
-                    .containsExactly(first, second, third);
-        }
-
-        @Test
-        @DisplayName("Лист → пустой список")
-        void shouldReturnEmptyForLeaf() {
-            UUID java = createTopic("java", null);
-            UUID core = createTopic("core", java);
-            UUID oop = createTopic("oop", core);
-
-            assertThat(repository.findDirectChildUuids(core)).containsExactly(oop);
-            assertThat(repository.findDirectChildUuids(oop)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Несуществующая тема → пустой список")
-        void shouldReturnEmptyForNonExistentTopic() {
-            assertThat(repository.findDirectChildUuids(UUID.randomUUID())).isEmpty();
-        }
-    }
-
-    @Nested
     @DisplayName("Триггеры обновления path map")
     class Triggers {
 
@@ -344,20 +242,19 @@ class TopicPathMapRepositoryTest {
 
             assertThat(repository.findAncestorUuids(core)).containsExactly(java);
             assertThat(repository.findDescendantUuids(java)).containsExactly(core);
-            assertThat(repository.findDepth(java, core)).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("При создании вложенной темы проставляет корректные depth")
-        void shouldCreateRelationsWithCorrectDepthOnInsert() {
+        @DisplayName("При создании вложенной темы связывает её со всеми предками")
+        void shouldCreateRelationsWithAllAncestorsOnInsert() {
             UUID root = createTopic("root", null);
             UUID level1 = createTopic("level-1", root);
             UUID level2 = createTopic("level-2", level1);
             UUID level3 = createTopic("level-3", level2);
 
-            assertThat(repository.findDepth(root, level1)).isEqualTo(1);
-            assertThat(repository.findDepth(root, level2)).isEqualTo(2);
-            assertThat(repository.findDepth(root, level3)).isEqualTo(3);
+            assertThat(repository.findAncestorUuids(level1)).containsExactly(root);
+            assertThat(repository.findAncestorUuids(level2)).containsExactly(root, level1);
+            assertThat(repository.findAncestorUuids(level3)).containsExactly(root, level1, level2);
             assertThat(repository.findDescendantUuids(root))
                     .containsExactlyInAnyOrder(level1, level2, level3);
         }
@@ -378,7 +275,6 @@ class TopicPathMapRepositoryTest {
                     .update();
 
             assertThat(repository.isDescendant(java, core)).isTrue();
-            assertThat(repository.findDepth(java, core)).isEqualTo(1);
             assertThat(repository.findAncestorUuids(core)).containsExactly(java);
         }
 
@@ -414,11 +310,10 @@ class TopicPathMapRepositoryTest {
 
             assertThat(repository.findAncestorUuids(generics))
                     .containsExactly(kotlin, core, oop);
-            assertThat(repository.findDepth(kotlin, generics)).isEqualTo(3);
             assertThat(repository.findDescendantUuids(kotlin))
                     .containsExactlyInAnyOrder(core, oop, generics);
             assertThat(repository.findDescendantUuids(java)).isEmpty();
-            assertThat(repository.findDepth(java, generics)).isZero();
+            assertThat(repository.isDescendant(java, generics)).isFalse();
         }
 
         @Test
@@ -431,7 +326,7 @@ class TopicPathMapRepositoryTest {
 
             assertThat(repository.findAncestorUuids(core)).isEmpty();
             assertThat(repository.findDescendantUuids(java)).isEmpty();
-            assertThat(repository.findDepth(java, core)).isZero();
+            assertThat(repository.isDescendant(java, core)).isFalse();
         }
 
         @Test
@@ -447,7 +342,6 @@ class TopicPathMapRepositoryTest {
             assertThat(repository.findAncestorUuids(kotlin))
                     .containsExactly(java, core, oop);
             assertThat(repository.findDescendantUuids(oop)).containsExactly(kotlin);
-            assertThat(repository.findDepth(java, kotlin)).isEqualTo(3);
         }
 
         @Test
@@ -491,8 +385,6 @@ class TopicPathMapRepositoryTest {
 
             assertThat(repository.findDescendantUuids(root)).hasSize(19);
             assertThat(repository.findAncestorUuids(last)).hasSize(19);
-            assertThat(repository.findDepth(root, last)).isEqualTo(19);
-            assertThat(repository.findDirectChildUuids(root)).hasSize(1);
             assertThat(repository.isDescendant(root, last)).isTrue();
         }
     }

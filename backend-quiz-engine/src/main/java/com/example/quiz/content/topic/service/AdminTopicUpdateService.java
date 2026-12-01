@@ -1,22 +1,21 @@
 package com.example.quiz.content.topic.service;
 
 import com.example.quiz.common.exception.TopicNotFoundException;
-import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.dto.TopicUpdateRequest;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import com.example.quiz.content.topic.repository.JpaTopicRepository;
-import com.example.quiz.content.topic.repository.TopicPathMapRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Обновление темы и перемещение по иерархии.
+ * Сервис обновления темы и перемещение по иерархии
  */
 @Service
 public class AdminTopicUpdateService {
@@ -25,11 +24,6 @@ public class AdminTopicUpdateService {
      * JPA репозиторий тем
      */
     private final JpaTopicRepository jpaTopicRepository;
-
-    /**
-     * Репозиторий Closure Table
-     */
-    private final TopicPathMapRepository pathMapRepository;
 
     /**
      * Правила видимости и целостности иерархии
@@ -41,21 +35,26 @@ public class AdminTopicUpdateService {
      */
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Источник времени
+     */
+    private final Clock clock;
+
     public AdminTopicUpdateService(JpaTopicRepository jpaTopicRepository,
-                                   TopicPathMapRepository pathMapRepository,
                                    TopicHierarchyPolicy hierarchyPolicy,
-                                   ApplicationEventPublisher eventPublisher) {
+                                   ApplicationEventPublisher eventPublisher,
+                                   Clock clock) {
         this.jpaTopicRepository = jpaTopicRepository;
-        this.pathMapRepository = pathMapRepository;
         this.hierarchyPolicy = hierarchyPolicy;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     /**
-     * Обновить тему.
+     * Обновить тему
      *
      * <p>Полная замена: {@code parentUuid = null} делает тему корневой,
-     * {@code sortOrder = null} означает 0.
+     * {@code sortOrder = null} означает 0
      *
      * @param uuid    UUID темы
      * @param request DTO запроса на обновление темы
@@ -76,7 +75,7 @@ public class AdminTopicUpdateService {
             topic = lockTopic(uuid);
         } else {
             // Блокируем обе темы в детерминированном порядке, чтобы конкурентные
-            // перемещения не блокировали друг друга насмерть.
+            // перемещения не блокировали друг друга
             boolean topicFirst = uuid.compareTo(newParentUuid) < 0;
             Topic first = lockTopic(topicFirst ? uuid : newParentUuid);
             Topic second = lockTopic(topicFirst ? newParentUuid : uuid);
@@ -87,39 +86,24 @@ public class AdminTopicUpdateService {
 
         boolean moved = !Objects.equals(topic.getParentUuid(), newParentUuid);
 
-        if (moved && newParentUuid != null) {
-            if (pathMapRepository.isDescendant(uuid, newParentUuid)) {
-                throw new IllegalArgumentException("Нельзя переместить тему внутрь собственного поддерева");
+        if (moved) {
+            if (newParentUuid != null) {
+                hierarchyPolicy.validateNotOwnDescendant(topic, newParentUuid);
             }
-
-            if (parent.getStatus() == ContentStatus.ARCHIVED) {
-                throw new IllegalStateException("Нельзя переместить тему под архивного родителя");
-            }
-
-            if (topic.getStatus() == ContentStatus.PUBLISHED
-                    && parent.getStatus() != ContentStatus.PUBLISHED) {
-                throw new IllegalStateException(
-                        "Опубликованную тему нельзя переместить под неопубликованного родителя");
-            }
-
-            // Если сама тема черновик, но в её поддереве есть опубликованные потомки,
-            // перенос под неопубликованного родителя создаст недопустимую цепочку предков.
-            if (parent.getStatus() != ContentStatus.PUBLISHED
-                    && hierarchyPolicy.subtreeHasPublishedTopic(uuid)) {
-                throw new IllegalStateException(
-                        "Нельзя переместить поддерево с опубликованными темами под неопубликованного родителя");
-            }
+            hierarchyPolicy.validateMove(topic, parent);
         }
+
+        Instant now = Instant.now(clock);
 
         topic.updateDetails(
                 request.name(),
                 request.description(),
                 request.sortOrder() == null ? 0 : request.sortOrder(),
-                Instant.now()
+                now
         );
 
         if (moved) {
-            topic.moveTo(newParentUuid);
+            topic.moveTo(newParentUuid, now);
         }
 
         Topic saved = jpaTopicRepository.save(topic);

@@ -7,13 +7,13 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Маппер публичных тем из БД в DTO ответа.
+ * Маппер публичных тем из БД в DTO ответа
  */
 @Component
 public class PublicTopicQueryMapper {
 
     /**
-     * Смаппить список тем в список DTO тем для публичного списка.
+     * Смаппить список тем в список DTO тем для публичного списка
      *
      * @param views модели тем
      * @return список DTO тем для публичного списка
@@ -25,7 +25,7 @@ public class PublicTopicQueryMapper {
     }
 
     /**
-     * Смаппить модель темы в DTO публичной темы.
+     * Смаппить модель темы в DTO публичной темы
      *
      * @param view модель темы
      * @return DTO публичной темы

@@ -32,7 +32,10 @@ public class TopicPathMapRepository {
                 AND depth > 0
                 """;
 
-        return jdbcClient.sql(sql).param(topicUuid).query((rs, rowNum) -> rs.getObject("descendant_uuid", UUID.class)).list();
+        return jdbcClient.sql(sql)
+                .param(topicUuid)
+                .query((rs, rowNum) -> rs.getObject("descendant_uuid", UUID.class))
+                .list();
     }
 
     /**
@@ -49,25 +52,10 @@ public class TopicPathMapRepository {
                 ORDER BY depth DESC
                 """;
 
-        return jdbcClient.sql(sql).param(topicUuid).query((rs, rowNum) -> rs.getObject("ancestor_uuid", UUID.class)).list();
-    }
-
-    /**
-     * Получить глубину вложенности темы относительно корня
-     *
-     * @param rootUuid  UUID корневой темы
-     * @param topicUuid UUID дочерней темы
-     * @return глубина (1 = прямой ребёнок, 2 = внук и т.д.)
-     */
-    public int findDepth(UUID rootUuid, UUID topicUuid) {
-        String sql = """
-                SELECT depth
-                FROM topic_path_map
-                WHERE ancestor_uuid = ?
-                AND descendant_uuid = ?
-                """;
-
-        return jdbcClient.sql(sql).param(rootUuid).param(topicUuid).query(Integer.class).optional().orElse(0);
+        return jdbcClient.sql(sql)
+                .param(topicUuid)
+                .query((rs, rowNum) -> rs.getObject("ancestor_uuid", UUID.class))
+                .list();
     }
 
     /**
@@ -87,23 +75,11 @@ public class TopicPathMapRepository {
                 ) AS is_descendant
                 """;
 
-        return jdbcClient.sql(sql).param(ancestorUuid).param(candidateUuid).query(Boolean.class).optional().orElse(false);
-    }
-
-    /**
-     * Получить прямых детей темы (depth = 1)
-     *
-     * @param parentUuid UUID родительской темы
-     * @return список UUID прямых детей
-     */
-    public List<UUID> findDirectChildUuids(UUID parentUuid) {
-        String sql = """
-                SELECT descendant_uuid
-                FROM topic_path_map
-                WHERE ancestor_uuid = ? AND depth = 1
-                ORDER BY descendant_uuid
-                """;
-
-        return jdbcClient.sql(sql).param(parentUuid).query((rs, rowNum) -> rs.getObject("descendant_uuid", UUID.class)).list();
+        return jdbcClient.sql(sql)
+                .param(ancestorUuid)
+                .param(candidateUuid)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
     }
 }

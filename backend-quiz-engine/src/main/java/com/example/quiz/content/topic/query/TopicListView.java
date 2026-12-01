@@ -6,10 +6,9 @@ import com.example.quiz.content.topic.tree.TopicTreeSource;
 import java.util.UUID;
 
 /**
- * Модель темы из БД для списка, деталей и построения дерева.
+ * Модель темы из БД для списка, деталей и построения дерева
  *
- * <p>Единая read-модель вместо дублирующих {@code TopicDetailsView} и
- * {@code TopicListView}: набор полей у них совпадал.
+ * <p>Единая read-модель вместо дублирующих {@code TopicDetailsView} и {@code TopicListView}: набор полей у них совпадал
  *
  * @param uuid          UUID темы
  * @param slug          слаг

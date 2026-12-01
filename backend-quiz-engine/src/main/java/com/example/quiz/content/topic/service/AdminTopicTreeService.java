@@ -1,22 +1,19 @@
 package com.example.quiz.content.topic.service;
 
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.topic.dto.OrphanReason;
 import com.example.quiz.content.topic.dto.TopicTreeNode;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.repository.JpaTopicRepository;
+import com.example.quiz.content.topic.repository.TopicQuestionStatsRepository;
 import com.example.quiz.content.topic.tree.TopicTreeBuilder;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
- * Построение админского дерева тем и диагностика отфильтрованных веток.
+ * Сервис построения админского дерева тем
  */
-@Slf4j
 @Service
 public class AdminTopicTreeService {
 
@@ -26,18 +23,32 @@ public class AdminTopicTreeService {
     private final JpaTopicRepository jpaTopicRepository;
 
     /**
+     * Статистика вопросов по темам
+     */
+    private final TopicQuestionStatsRepository questionStatsRepository;
+
+    /**
+     * Диагностика отфильтрованных веток
+     */
+    private final TopicTreeDiagnostics diagnostics;
+
+    /**
      * Строитель дерева тем
      */
     private final TopicTreeBuilder<Topic, TopicTreeNode> topicTreeBuilder;
 
     public AdminTopicTreeService(JpaTopicRepository jpaTopicRepository,
+                                 TopicQuestionStatsRepository questionStatsRepository,
+                                 TopicTreeDiagnostics diagnostics,
                                  TopicTreeBuilder<Topic, TopicTreeNode> topicTreeBuilder) {
         this.jpaTopicRepository = jpaTopicRepository;
+        this.questionStatsRepository = questionStatsRepository;
+        this.diagnostics = diagnostics;
         this.topicTreeBuilder = topicTreeBuilder;
     }
 
     /**
-     * Получить дерево тем с фильтрацией по статусу.
+     * Получить дерево тем с фильтрацией по статусу
      *
      * <p>Возвращает темы в виде дерева с иерархической структурой.
      * Используется для отображения дерева тем в админке и на фронтенде.
@@ -53,63 +64,16 @@ public class AdminTopicTreeService {
             return List.of();
         }
 
-        Map<UUID, Topic> byUuid = allTopics.stream()
-                .collect(Collectors.toMap(Topic::getUuid, topic -> topic));
-
-        Set<UUID> parentUuids = allTopics.stream()
-                .map(Topic::getParentUuid)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<UUID, ContentStatus> parentStatuses = new HashMap<>();
-        if (!parentUuids.isEmpty()) {
-            jpaTopicRepository.findAllById(parentUuids)
-                    .forEach(parent -> parentStatuses.put(parent.getUuid(), parent.getStatus()));
-        }
-
-        Map<UUID, ContentStatus> nodeParentStatus = new HashMap<>();
-        Map<UUID, OrphanReason> orphanReasons = new HashMap<>();
-        List<String> anomalies = new ArrayList<>();
-
-        for (Topic topic : allTopics) {
-            UUID parentUuid = topic.getParentUuid();
-            ContentStatus parentStatus = null;
-            OrphanReason reason = OrphanReason.NONE;
-
-            if (parentUuid != null) {
-                Topic parentInTree = byUuid.get(parentUuid);
-
-                if (parentInTree != null) {
-                    parentStatus = parentInTree.getStatus();
-                } else {
-                    parentStatus = parentStatuses.get(parentUuid);
-
-                    if (parentStatus == null) {
-                        reason = OrphanReason.PARENT_MISSING;
-                    } else if (parentStatus == ContentStatus.ARCHIVED) {
-                        reason = OrphanReason.PARENT_ARCHIVED;
-                    } else {
-                        reason = OrphanReason.PARENT_FILTERED;
-                    }
-                }
-            }
-
-            nodeParentStatus.put(topic.getUuid(), parentStatus);
-            orphanReasons.put(topic.getUuid(), reason);
-
-            if (reason == OrphanReason.PARENT_ARCHIVED || reason == OrphanReason.PARENT_MISSING) {
-                anomalies.add(topic.getSlug() + " (" + reason + ", parent=" + parentUuid + ")");
-            }
-        }
-
-        if (!anomalies.isEmpty()) {
-            log.warn("Admin topic tree contains detached topics for status {}: {}", status, anomalies);
-        }
+        TopicTreeDiagnostics.Diagnostics treeDiagnostics = diagnostics.analyze(
+                allTopics,
+                loadParentStatuses(allTopics),
+                status
+        );
 
         Collection<UUID> topicUuids = allTopics.stream()
                 .map(Topic::getUuid)
                 .toList();
-        Map<UUID, Long> questionCounts = jpaTopicRepository.countQuestionsByTopicUuids(topicUuids);
+        Map<UUID, Long> questionCounts = questionStatsRepository.countByTopicUuids(topicUuids);
 
         List<TopicTreeNode> tree = topicTreeBuilder.buildTree(allTopics, (topic, depth, children) -> {
             long count = questionCounts.getOrDefault(topic.getUuid(), 0L);
@@ -120,10 +84,10 @@ public class AdminTopicTreeService {
                     topic.getDescription(),
                     depth,
                     topic.getStatus(),
-                    nodeParentStatus.get(topic.getUuid()),
-                    orphanReasons.get(topic.getUuid()),
+                    treeDiagnostics.parentStatusByTopic().get(topic.getUuid()),
+                    treeDiagnostics.orphanReasonByTopic().get(topic.getUuid()),
                     topic.getSortOrder(),
-                    (int) count,
+                    count,
                     children
             );
         });
@@ -137,15 +101,37 @@ public class AdminTopicTreeService {
     }
 
     /**
-     * Рекурсивно накопить questionCount для каждого узла.
+     * Загрузить статусы родителей, которые не попали в выборку
      *
-     * <p>questionCount = количество вопросов в теме + все вопросы дочерних тем.
+     * @param topics темы выборки
+     * @return мапа UUID родителя - статус
+     */
+    private Map<UUID, ContentStatus> loadParentStatuses(List<Topic> topics) {
+        Set<UUID> parentUuids = topics.stream()
+                .map(Topic::getParentUuid)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (parentUuids.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<UUID, ContentStatus> parentStatuses = new HashMap<>(parentUuids.size() * 2);
+        jpaTopicRepository.findAllById(parentUuids)
+                .forEach(parent -> parentStatuses.put(parent.getUuid(), parent.getStatus()));
+        return parentStatuses;
+    }
+
+    /**
+     * Рекурсивно накопить questionCount для каждого узла
+     *
+     * <p>questionCount = количество вопросов в теме + все вопросы дочерних тем
      *
      * @param node узел дерева
      * @return новый узел с накопленным questionCount
      */
     private TopicTreeNode accumulateQuestionCount(TopicTreeNode node) {
-        int count = node.questionCount();
+        long count = node.questionCount();
         List<TopicTreeNode> children = new ArrayList<>(node.children().size());
 
         for (TopicTreeNode child : node.children()) {

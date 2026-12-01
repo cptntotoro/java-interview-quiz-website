@@ -17,7 +17,7 @@ import java.util.UUID;
 public record TopicCreateRequest(
 
         @NotBlank
-        @Pattern(regexp = "[a-z0-9_-]+", message = "слаг должен содержать только строчные буквы, цифры, дефис и подчёркивание")
+        @Pattern(regexp = TopicConstraints.SLUG_REGEX, message = TopicConstraints.SLUG_MESSAGE)
         @Size(max = 150)
         String slug,
 

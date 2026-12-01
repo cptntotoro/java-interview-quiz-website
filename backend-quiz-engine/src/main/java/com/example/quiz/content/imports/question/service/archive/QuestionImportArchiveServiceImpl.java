@@ -4,7 +4,9 @@ import com.example.quiz.content.imports.dto.ExcelReadResult;
 import com.example.quiz.content.imports.question.model.PreparedQuestionImport;
 import com.example.quiz.content.imports.question.model.QuestionImportRow;
 import com.example.quiz.content.question.repository.QuestionArchiveRepository;
+import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -25,12 +27,20 @@ public class QuestionImportArchiveServiceImpl implements QuestionImportArchiveSe
     private final QuestionArchiveRepository archiveRepository;
 
     /**
+     * Публикатор событий: количество вопросов входит в дерево тем
+     */
+    private final ApplicationEventPublisher eventPublisher;
+
+    /**
      * Конструирует сервис архивации.
      *
      * @param archiveRepository репозиторий для архивации вопросов
+     * @param eventPublisher    публикатор событий изменения дерева тем
      */
-    public QuestionImportArchiveServiceImpl(QuestionArchiveRepository archiveRepository) {
+    public QuestionImportArchiveServiceImpl(QuestionArchiveRepository archiveRepository,
+                                            ApplicationEventPublisher eventPublisher) {
         this.archiveRepository = archiveRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -77,5 +87,9 @@ public class QuestionImportArchiveServiceImpl implements QuestionImportArchiveSe
         }
 
         log.info("Архивация завершена: всего архивировано {} вопросов", totalArchived);
+
+        if (totalArchived > 0) {
+            eventPublisher.publishEvent(new TopicTreeChangedEvent());
+        }
     }
 }

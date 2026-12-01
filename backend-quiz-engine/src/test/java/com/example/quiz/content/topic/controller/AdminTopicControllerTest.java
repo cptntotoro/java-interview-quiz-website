@@ -437,12 +437,12 @@ class AdminTopicControllerTest {
             mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/archive", java))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.operationId").isNotEmpty())
-                    .andExpect(jsonPath("$.archivedTopics").value(2))
+                    .andExpect(jsonPath("$.archivedTopics").value(3))
                     .andExpect(jsonPath("$.hiddenPublishedQuestions").value(1));
 
             mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/restore", core))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.restoredTopics").value(2))
+                    .andExpect(jsonPath("$.restoredTopics").value(3))
                     .andExpect(jsonPath("$.demotedToDraft").value(0));
 
             mockMvc.perform(get("/api/v1/admin/topics/{uuid}", java))
@@ -471,6 +471,27 @@ class AdminTopicControllerTest {
             mockMvc.perform(patch("/api/v1/admin/topics/{uuid}/archive", archived))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.status").value(409));
+        }
+
+        @Test
+        @DisplayName("Создание темы под архивным родителем возвращает 409")
+        void shouldReturnConflictWhenCreatingUnderArchivedParent() throws Exception {
+            UUID archived = insertTopic("kotlin", null, ContentStatus.ARCHIVED, 10);
+
+            String request = """
+                    {
+                      "slug": "core",
+                      "name": "Core",
+                      "parentUuid": "%s"
+                    }
+                    """.formatted(archived);
+
+            mockMvc.perform(post("/api/v1/admin/topics")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.message", containsString("архивной")));
         }
     }
 

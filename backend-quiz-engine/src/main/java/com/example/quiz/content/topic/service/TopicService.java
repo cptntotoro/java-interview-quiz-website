@@ -1,47 +1,62 @@
 package com.example.quiz.content.topic.service;
 
+import com.example.quiz.common.exception.TopicNotFoundException;
+import com.example.quiz.content.topic.repository.JpaTopicRepository;
+import com.example.quiz.content.topic.repository.TopicSlugRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Общий сервис тем для валидации и разрешения slug - UUID
+ * Общий сервис тем: проверка существования и массовое разрешение slug в UUID
  */
-public interface TopicService {
+@Slf4j
+@Service
+public class TopicService {
 
     /**
-     * Проверить существование темы
-     *
-     * @param uuid UUID темы
-     * @throws com.example.quiz.common.exception.TopicNotFoundException если тема не найдена
+     * JPA репозиторий тем
      */
-    void validateExists(UUID uuid);
+    private final JpaTopicRepository jpaTopicRepository;
 
     /**
-     * Проверить существование тем
-     *
-     * @param uuids UUID тем
-     * @throws com.example.quiz.common.exception.TopicNotFoundException если хотя бы одна тема не найдена
+     * Репозиторий для поиска тем по slug
      */
-    void validateExists(Set<UUID> uuids);
+    private final TopicSlugRepository topicSlugRepository;
 
-    /**
-     * Разрешить slug темы в UUID
-     *
-     * <p>Используется при импорте для получения UUID темы по slug.
-     *
-     * @param slug slug темы
-     * @return UUID темы, если найдена
-     */
-    UUID resolveSlugToUuid(String slug);
+    public TopicService(JpaTopicRepository jpaTopicRepository,
+                        TopicSlugRepository topicSlugRepository) {
+        this.jpaTopicRepository = jpaTopicRepository;
+        this.topicSlugRepository = topicSlugRepository;
+    }
 
-    /**
-     * Разрешить коллекцию slug тем в мапу slug - UUID
-     *
-     * <p>Используется при импорте для массового разрешения slug в UUID.
-     *
-     * @param slugs коллекция slug тем
-     * @return мапа slug -> UUID
-     */
-    Map<String, UUID> resolveSlugToUuidMap(Set<String> slugs);
+    public void validateExists(UUID uuid) {
+        if (!jpaTopicRepository.existsById(uuid)) {
+            throw new TopicNotFoundException(uuid);
+        }
+    }
+
+    public void validateExists(Set<UUID> uuids) {
+        if (uuids.isEmpty()) {
+            return;
+        }
+
+        Set<UUID> existingUuids = new HashSet<>(jpaTopicRepository.findExistingUuids(uuids));
+
+        if (existingUuids.size() != uuids.size()) {
+            Set<UUID> missingUuids = new HashSet<>(uuids);
+            missingUuids.removeAll(existingUuids);
+
+            throw new TopicNotFoundException(missingUuids);
+        }
+    }
+
+    public Map<String, UUID> resolveSlugToUuidMap(Set<String> slugs) {
+        log.debug("TopicService: resolveSlugToUuidMap(count={})", slugs.size());
+        return topicSlugRepository.findUuidsBySlug(slugs);
+    }
 }

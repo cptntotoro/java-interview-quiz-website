@@ -61,7 +61,7 @@ public interface QuestionStructureService {
     void replace(UUID questionUuid, QuestionStructureData structure);
 
     /**
-     * Сохранить структуры ответа для списка новых вопросов.
+     * Сохранить структуры ответа для списка новых вопросов
      *
      * <p>Используется при пакетном импорте для создания структур ответов
      * сразу для всех вопросов одного листа.
@@ -72,7 +72,7 @@ public interface QuestionStructureService {
     void saveAllQuestions(List<Question> questions, List<QuestionStructureData> structures);
 
     /**
-     * Заменить структуры ответа для списка обновляемых вопросов.
+     * Заменить структуры ответа для списка обновляемых вопросов
      *
      * <p>Используется при пакетном импорте для обновления структур ответов
      * сразу для всех вопросов одного листа.

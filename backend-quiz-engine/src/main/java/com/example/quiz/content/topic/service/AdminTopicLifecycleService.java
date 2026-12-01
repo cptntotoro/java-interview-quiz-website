@@ -13,13 +13,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 /**
- * Жизненный цикл темы: публикация, каскадная архивация и восстановление.
+ * Сервис жизненного цикла темы: публикация, каскадная архивация и восстановление
  */
 @Service
 public class AdminTopicLifecycleService {
@@ -44,20 +43,27 @@ public class AdminTopicLifecycleService {
      */
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Источник времени
+     */
+    private final Clock clock;
+
     public AdminTopicLifecycleService(JpaTopicRepository jpaTopicRepository,
                                       TopicPathMapRepository pathMapRepository,
                                       TopicHierarchyPolicy hierarchyPolicy,
-                                      ApplicationEventPublisher eventPublisher) {
+                                      ApplicationEventPublisher eventPublisher,
+                                      Clock clock) {
         this.jpaTopicRepository = jpaTopicRepository;
         this.pathMapRepository = pathMapRepository;
         this.hierarchyPolicy = hierarchyPolicy;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     /**
-     * Опубликовать тему.
+     * Опубликовать тему
      *
-     * <p>Публикация разрешена только при полностью опубликованной цепочке предков.
+     * <p>Публикация разрешена только при полностью опубликованной цепочке предков
      *
      * @param uuid UUID темы
      * @return опубликованная тема
@@ -72,7 +78,7 @@ public class AdminTopicLifecycleService {
 
         hierarchyPolicy.validateAncestorsPublished(uuid);
 
-        topic.publish(Instant.now());
+        topic.publish(Instant.now(clock));
 
         Topic saved = jpaTopicRepository.save(topic);
         eventPublisher.publishEvent(new TopicTreeChangedEvent());
@@ -80,10 +86,12 @@ public class AdminTopicLifecycleService {
     }
 
     /**
-     * Архивировать тему и всех её опубликованных потомков одной операцией.
+     * Архивировать тему и всех её неархивных потомков одной операцией
      *
-     * <p>DRAFT-потомки не меняются: они и так не видны публично. Операцию можно
-     * откатить через {@link #restore(UUID)}.
+     * <p>В архив переводятся и {@code DRAFT}, и {@code PUBLISHED} потомки:
+     * иначе неархивная ветка осталась бы под архивным родителем и в дереве
+     * выглядела бы «сиротой» в корне. Уже архивные потомки не меняются —
+     * они принадлежат другим операциям. Операцию можно откатить через {@link #restore(UUID)}
      *
      * @param uuid UUID темы
      * @return результат архивации с идентификатором операции
@@ -96,29 +104,11 @@ public class AdminTopicLifecycleService {
             throw new IllegalStateException("Архивированные темы не могут быть архивированы");
         }
 
-        List<UUID> descendantUuids = pathMapRepository.findDescendantUuids(uuid);
-        List<Topic> descendants = descendantUuids.isEmpty()
-                ? List.of()
-                : jpaTopicRepository.findAllByUuidInForUpdate(descendantUuids);
-
-        List<Topic> affected = new ArrayList<>();
-        affected.add(target);
-
-        for (Topic descendant : descendants) {
-            // DRAFT-потомки не трогаем: они и так не видны публично.
-            if (descendant.getStatus() == ContentStatus.PUBLISHED) {
-                affected.add(descendant);
-            }
-        }
-
-        List<UUID> affectedUuids = affected.stream()
-                .filter(topic -> topic.getStatus() == ContentStatus.PUBLISHED)
-                .map(Topic::getUuid)
-                .toList();
-        long hiddenPublishedQuestions = hierarchyPolicy.countPublishedQuestions(affectedUuids);
+        List<Topic> affected = collectAffectedTopics(target, true);
+        long hiddenPublishedQuestions = hierarchyPolicy.countPublishedQuestions(publishedUuids(affected));
 
         UUID operationId = UUID.randomUUID();
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
         for (Topic topic : affected) {
             topic.archive(now, operationId);
@@ -131,7 +121,7 @@ public class AdminTopicLifecycleService {
     }
 
     /**
-     * Восстановить все темы операции архивации, в которую входила указанная тема.
+     * Восстановить все темы операции архивации, в которую входила указанная тема
      *
      * @param uuid UUID любой темы из операции
      * @return результат восстановления
@@ -145,10 +135,11 @@ public class AdminTopicLifecycleService {
         }
 
         UUID operationId = target.getArchiveOperationUuid();
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
-        // Legacy-запись: архивирована до появления операций.
+        // Legacy-запись: архивирована до появления операций
         if (operationId == null) {
+            validateNoArchivedAncestors(List.of(target));
             target.restore(now);
             jpaTopicRepository.flush();
             eventPublisher.publishEvent(new TopicTreeChangedEvent());
@@ -160,11 +151,14 @@ public class AdminTopicLifecycleService {
             throw new IllegalStateException("Операция архивации не найдена");
         }
 
+        // Восстановление не должно вернуть тему под архивного предка из другой операции
+        validateNoArchivedAncestors(operationTopics);
+
         for (Topic topic : operationTopics) {
             topic.restore(now);
         }
 
-        // flush нужен, чтобы проверка предков увидела восстановленные статусы всей операции.
+        // flush нужен, чтобы проверка предков увидела восстановленные статусы всей операции
         jpaTopicRepository.flush();
 
         int demotedToDraft = 0;
@@ -185,7 +179,7 @@ public class AdminTopicLifecycleService {
     }
 
     /**
-     * Оценить, сколько опубликованных тем и вопросов будет скрыто при архивации.
+     * Оценить, сколько опубликованных тем и вопросов будет скрыто при архивации
      *
      * @param uuid UUID темы
      * @return влияние архивации на публичный каталог
@@ -199,28 +193,92 @@ public class AdminTopicLifecycleService {
             throw new IllegalStateException("Архивированные темы не могут быть архивированы");
         }
 
-        List<UUID> descendantUuids = pathMapRepository.findDescendantUuids(uuid);
-        List<Topic> descendants = descendantUuids.isEmpty()
-                ? List.of()
-                : jpaTopicRepository.findAllById(descendantUuids);
+        List<UUID> affectedUuids = publishedUuids(collectAffectedTopics(target, false));
 
-        long publishedTopics = target.getStatus() == ContentStatus.PUBLISHED ? 1 : 0;
-        List<UUID> affectedUuids = new ArrayList<>();
-        if (publishedTopics == 1) {
-            affectedUuids.add(uuid);
+        return new TopicArchiveImpactResponse(
+                affectedUuids.size(),
+                hierarchyPolicy.countPublishedQuestions(affectedUuids)
+        );
+    }
+
+    /**
+     * Собрать тему и её неархивных потомков — всё, что уйдёт в архив
+     *
+     * <p>DRAFT-потомки тоже попадают в выборку: иначе они остались бы
+     * неархивными под архивным родителем. Уже архивные потомки пропускаются,
+     * чтобы не перепривязывать их к новой операции архивации.
+     *
+     * @param target          тема, с которой начинается операция
+     * @param lockDescendants блокировать ли потомков на время операции
+     * @return тема и её неархивные потомки
+     */
+    private List<Topic> collectAffectedTopics(Topic target, boolean lockDescendants) {
+        List<UUID> descendantUuids = pathMapRepository.findDescendantUuids(target.getUuid());
+
+        if (descendantUuids.isEmpty()) {
+            return List.of(target);
         }
 
+        List<Topic> descendants = lockDescendants
+                ? jpaTopicRepository.findAllByUuidInForUpdate(descendantUuids)
+                : jpaTopicRepository.findAllById(descendantUuids);
+
+        List<Topic> affected = new ArrayList<>(descendants.size() + 1);
+        affected.add(target);
+
         for (Topic descendant : descendants) {
-            if (descendant.getStatus() == ContentStatus.PUBLISHED) {
-                publishedTopics++;
-                affectedUuids.add(descendant.getUuid());
+            if (descendant.getStatus() != ContentStatus.ARCHIVED) {
+                affected.add(descendant);
             }
         }
 
-        return new TopicArchiveImpactResponse(
-                publishedTopics,
-                hierarchyPolicy.countPublishedQuestions(affectedUuids)
-        );
+        return affected;
+    }
+
+    /**
+     * Проверить, что вне восстанавливаемой операции нет архивных предков
+     *
+     * <p>Иначе после восстановления неархивная тема оказалась бы под архивным
+     * родителем и снова «всплыла» бы в корень дерева
+     *
+     * @param operationTopics темы восстанавливаемой операции
+     * @throws IllegalStateException если хотя бы один внешний предок архивирован
+     */
+    private void validateNoArchivedAncestors(List<Topic> operationTopics) {
+        Set<UUID> operationUuids = new HashSet<>(operationTopics.size() * 2);
+        for (Topic topic : operationTopics) {
+            operationUuids.add(topic.getUuid());
+        }
+
+        Set<UUID> ancestorUuids = new HashSet<>();
+        for (Topic topic : operationTopics) {
+            for (UUID ancestorUuid : pathMapRepository.findAncestorUuids(topic.getUuid())) {
+                if (!operationUuids.contains(ancestorUuid)) {
+                    ancestorUuids.add(ancestorUuid);
+                }
+            }
+        }
+
+        if (ancestorUuids.isEmpty()) {
+            return;
+        }
+
+        List<String> archived = jpaTopicRepository.findAllById(ancestorUuids).stream()
+                .filter(ancestor -> ancestor.getStatus() == ContentStatus.ARCHIVED)
+                .map(Topic::getSlug)
+                .sorted()
+                .toList();
+
+        if (!archived.isEmpty()) {
+            throw new IllegalStateException("Нельзя восстановить тему, пока архивны её предки: " + archived);
+        }
+    }
+
+    private static List<UUID> publishedUuids(List<Topic> topics) {
+        return topics.stream()
+                .filter(topic -> topic.getStatus() == ContentStatus.PUBLISHED)
+                .map(Topic::getUuid)
+                .toList();
     }
 
     private Topic lockTopic(UUID uuid) {

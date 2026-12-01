@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
  * DTO элемента пакетного создания темы
  *
  * <p>Родитель задаётся через {@code parentSlug}, а не UUID: это позволяет создать
- * родителя и его детей в одном батче. {@code parentSlug = null} — корневая тема.
+ * родителя и его детей в одном батче. {@code parentSlug = null} — корневая тема
  *
  * @param slug        слаг
  * @param name        название
@@ -18,7 +18,7 @@ import jakarta.validation.constraints.Size;
 public record AdminTopicBatchItemRequest(
 
         @NotBlank
-        @Pattern(regexp = "[a-z0-9_-]+", message = "слаг должен содержать только строчные буквы, цифры, дефис и подчёркивание")
+        @Pattern(regexp = TopicConstraints.SLUG_REGEX, message = TopicConstraints.SLUG_MESSAGE)
         @Size(max = 150)
         String slug,
 
@@ -28,7 +28,7 @@ public record AdminTopicBatchItemRequest(
 
         String description,
 
-        @Pattern(regexp = "[a-z0-9_-]+", message = "слаг родителя должен содержать только строчные буквы, цифры, дефис и подчёркивание")
+        @Pattern(regexp = TopicConstraints.SLUG_REGEX, message = TopicConstraints.SLUG_MESSAGE)
         @Size(max = 150)
         String parentSlug
 ) {

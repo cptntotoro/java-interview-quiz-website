@@ -7,9 +7,9 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Инвалидация кэша дерева тем после успешного коммита изменений.
+ * Инвалидация кэша дерева тем после успешного коммита изменений
  *
- * <p>Если событие опубликовано вне транзакции (fallbackExecution), кэш очищается сразу.
+ * <p>Если событие опубликовано вне транзакции (fallbackExecution), кэш очищается сразу
  */
 @Component
 public class TopicTreeCacheInvalidator {
