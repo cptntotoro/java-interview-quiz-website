@@ -9,7 +9,7 @@ import lombok.Builder;
  * @param right правая часть пары (например, определение)
  */
 @Builder
-public record MatchingPairImportData(
+public record MatchingPairData(
         String left,
         String right
 ) {

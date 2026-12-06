@@ -1,5 +1,6 @@
 package com.example.quiz.content.imports.topic.service;
 
+import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.imports.dto.ImportError;
 import com.example.quiz.content.imports.topic.model.TopicImportRow;
 import com.example.quiz.content.topic.entity.Topic;
@@ -17,7 +18,8 @@ import java.util.*;
 /**
  * Пакетный процессор для импорта тем
  *
- * <p>Группирует темы по листам и сохраняет их batch-операциями
+ * <p>Обрабатывает темы в порядке, подготовленном {@link TopicImportServiceImpl}:
+ * родитель всегда создаётся раньше потомка. Архивные темы импортом не меняются.
  */
 @Slf4j
 @Service
@@ -47,16 +49,10 @@ public class TopicImportBatchProcessor {
     }
 
     /**
-     * Пакетно обрабатывает темы одного листа
+     * Обработать темы одного прохода импорта
      *
-     * <p>Алгоритм:
-     * <ol>
-     *   <li>Разделение на новые и существующие темы</li>
-     *   <li>Batch save всех тем</li>
-     * </ol>
-     *
-     * @param rows        строки импорта одного листа
-     * @param parentUuids маппинг slug родителя в UUID
+     * @param rows        строки импорта в топологическом порядке
+     * @param parentUuids маппинг slug родителя в UUID; пополняется новыми темами
      * @param errors      список ошибок, дополняется при обработке
      * @return количество успешно обработанных строк
      */
@@ -64,37 +60,35 @@ public class TopicImportBatchProcessor {
     public int processSheet(List<TopicImportRow> rows, Map<String, UUID> parentUuids,
                             List<ImportError> errors) {
         Instant now = Instant.now();
-
-        List<Topic> newTopics = new ArrayList<>();
-        List<Topic> updateTopics = new ArrayList<>();
+        int success = 0;
+        boolean changed = false;
 
         for (TopicImportRow row : rows) {
             try {
                 UUID parentUuid = resolveParentUuid(row, parentUuids);
-                Topic topic = jpaTopicRepository.findBySlug(row.slug()).map(
-                        existing -> updateTopic(existing, row, parentUuid, now)
-                ).orElseGet(() -> createTopic(row, parentUuid, now));
 
-                if (topic.getUuid() != null) {
-                    updateTopics.add(topic);
+                Optional<Topic> existing = jpaTopicRepository.findBySlug(row.slug());
+
+                if (existing.isPresent()) {
+                    updateTopic(existing.get(), row, parentUuid, now);
                 } else {
-                    newTopics.add(topic);
+                    Topic created = createTopic(row, parentUuid, now);
+                    jpaTopicRepository.save(created);
+                    parentUuids.put(row.slug(), created.getUuid());
                 }
+
+                success++;
+                changed = true;
             } catch (IllegalArgumentException | IllegalStateException e) {
                 errors.add(buildError(row, e.getMessage()));
             }
         }
 
-        List<Topic> allTopics = new ArrayList<>(newTopics.size() + updateTopics.size());
-        allTopics.addAll(newTopics);
-        allTopics.addAll(updateTopics);
-
-        if (!allTopics.isEmpty()) {
-            jpaTopicRepository.saveAll(allTopics);
+        if (changed) {
             eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
-        return newTopics.size() + updateTopics.size();
+        return success;
     }
 
     private Topic createTopic(TopicImportRow row, UUID parentUuid, Instant now) {
@@ -114,7 +108,11 @@ public class TopicImportBatchProcessor {
         );
     }
 
-    private Topic updateTopic(Topic topic, TopicImportRow row, UUID parentUuid, Instant now) {
+    private void updateTopic(Topic topic, TopicImportRow row, UUID parentUuid, Instant now) {
+        if (topic.getStatus() == ContentStatus.ARCHIVED) {
+            throw new IllegalStateException("Архивную тему нельзя изменить импортом: сначала восстановите её");
+        }
+
         int sortOrder = row.sortOrder() != null ? row.sortOrder() : topic.getSortOrder();
 
         if (!Objects.equals(topic.getParentUuid(), parentUuid)) {
@@ -123,8 +121,6 @@ public class TopicImportBatchProcessor {
         }
 
         topic.updateDetails(row.name(), row.description(), sortOrder, now);
-
-        return topic;
     }
 
     /**
@@ -153,7 +149,13 @@ public class TopicImportBatchProcessor {
             return null;
         }
 
-        return parentUuids.get(row.parentSlug());
+        UUID parentUuid = parentUuids.get(row.parentSlug());
+
+        if (parentUuid == null) {
+            throw new IllegalArgumentException("Родительская тема не найдена: " + row.parentSlug());
+        }
+
+        return parentUuid;
     }
 
     private ImportError buildError(TopicImportRow row, String message) {

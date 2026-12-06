@@ -16,7 +16,23 @@ CREATE TABLE question
     updated_at       TIMESTAMPTZ  NOT NULL,
     published_at     TIMESTAMPTZ,
 
+    -- Заполняются только при архивации: позволяют откатить операцию.
+    archived_from_status  VARCHAR(20),
+    archive_operation_uuid UUID,
+
     CONSTRAINT uk_question_slug UNIQUE (slug),
+
+    CONSTRAINT chk_question_archived_from_status
+        CHECK (archived_from_status IS NULL
+               OR archived_from_status IN ('DRAFT', 'PUBLISHED')),
+
+    -- Служебные поля архивации заполняются только вместе.
+    CONSTRAINT chk_question_archive_fields
+        CHECK ((archive_operation_uuid IS NULL) = (archived_from_status IS NULL)),
+
+    -- У неархивного вопроса не должно оставаться следов операции архивации.
+    CONSTRAINT chk_question_archive_only_when_archived
+        CHECK (status = 'ARCHIVED' OR archive_operation_uuid IS NULL),
 
     CONSTRAINT fk_question_topic
         FOREIGN KEY (topic_uuid)
@@ -62,3 +78,15 @@ CREATE INDEX idx_question_topic_status_level
 -- Фильтрация по уровню и типу.
 CREATE INDEX idx_question_status_level_type
     ON question (status, level_id, question_type, uuid);
+
+-- Сортировка админского списка и публичной ленты по времени.
+CREATE INDEX idx_question_created
+    ON question (created_at DESC, uuid DESC);
+
+CREATE INDEX idx_question_updated
+    ON question (updated_at DESC, uuid DESC);
+
+-- Поиск всех вопросов одной операции архивации для отката.
+CREATE INDEX idx_question_archive_operation
+    ON question (archive_operation_uuid)
+    WHERE archive_operation_uuid IS NOT NULL;

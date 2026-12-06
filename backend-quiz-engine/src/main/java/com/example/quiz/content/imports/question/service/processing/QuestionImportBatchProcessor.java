@@ -3,16 +3,19 @@ package com.example.quiz.content.imports.question.service.processing;
 import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.imports.dto.ImportError;
 import com.example.quiz.content.imports.question.model.QuestionImportRow;
+import com.example.quiz.content.imports.question.service.validation.structure.QuestionImportValidator;
 import com.example.quiz.content.question.entity.Question;
+import com.example.quiz.content.question.repository.QuestionLookupData;
 import com.example.quiz.content.question.repository.QuestionRepository;
 import com.example.quiz.content.question.service.QuestionStructureService;
-import com.example.quiz.content.question.structure.QuestionStructureData;
+import com.example.quiz.content.question.validation.QuestionContent;
 import com.example.quiz.content.topic.event.TopicTreeChangedEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +25,10 @@ import java.util.UUID;
 /**
  * Пакетный процессор для импорта вопросов по листам
  *
- * <p>Группирует вопросы по темам (листам Excel) и сохраняет их batch-операциями
+ * <p>Группирует вопросы по темам (листам Excel) и сохраняет их batch-операциями.
+ * Существующий вопрос обновляется только если он принадлежит той же теме и не
+ * архивирован: импорт не переносит вопросы между темами и не «воскрешает»
+ * архивные записи.
  */
 @Slf4j
 @Service
@@ -39,60 +45,81 @@ public class QuestionImportBatchProcessor {
     private final QuestionStructureService questionStructureService;
 
     /**
+     * Валидатор импортируемого вопроса: отдаёт нормализованное содержимое
+     */
+    private final QuestionImportValidator questionImportValidator;
+
+    /**
      * Публикатор событий: количество вопросов входит в дерево тем
      */
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Источник времени
+     */
+    private final Clock clock;
+
     public QuestionImportBatchProcessor(QuestionRepository questionRepository,
                                         QuestionStructureService questionStructureService,
-                                        ApplicationEventPublisher eventPublisher) {
+                                        QuestionImportValidator questionImportValidator,
+                                        ApplicationEventPublisher eventPublisher,
+                                        Clock clock) {
         this.questionRepository = questionRepository;
         this.questionStructureService = questionStructureService;
+        this.questionImportValidator = questionImportValidator;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     /**
      * Пакетно обрабатывает вопросы одного листа (темы)
      *
-     * <p>Алгоритм:
-     * <ol>
-     *   <li>Разделение на новые и существующие вопросы</li>
-     *   <li>Batch save всех вопросов</li>
-     *   <li>Batch save структур ответов</li>
-     * </ol>
-     *
      * @param rows           строки импорта одного листа
      * @param topicUuid      UUID темы
      * @param levelIds       маппинг кода уровня в ID
-     * @param existingBySlug маппинг slug в UUID существующих вопросов
+     * @param existingBySlug маппинг slug в данные существующих вопросов
      * @param errors         список ошибок, дополняется при обработке
      * @return количество успешно обработанных строк
      */
     @Transactional
     public int processSheet(List<QuestionImportRow> rows, UUID topicUuid,
                             Map<String, Short> levelIds,
-                            Map<String, UUID> existingBySlug,
+                            Map<String, QuestionLookupData> existingBySlug,
                             List<ImportError> errors) {
-        int success = 0;
-
         List<QuestionImportRow> newRows = new ArrayList<>();
         List<QuestionImportRow> updateRows = new ArrayList<>();
 
         for (QuestionImportRow row : rows) {
-            UUID existingUuid = existingBySlug.get(row.slug());
-            if (existingUuid != null) {
-                updateRows.add(row);
-            } else {
+            QuestionLookupData existing = existingBySlug.get(row.slug());
+
+            if (existing == null) {
                 newRows.add(row);
+                continue;
             }
+
+            if (!topicUuid.equals(existing.topicUuid())) {
+                errors.add(buildError(row,
+                        "Вопрос с slug '" + row.slug() + "' уже существует в другой теме и не может быть перенесён импортом"));
+                continue;
+            }
+
+            if (existing.status() == ContentStatus.ARCHIVED) {
+                errors.add(buildError(row,
+                        "Вопрос с slug '" + row.slug() + "' архивирован; сначала восстановите его"));
+                continue;
+            }
+
+            updateRows.add(row);
         }
+
+        int success = 0;
 
         if (!newRows.isEmpty()) {
             success += saveNewQuestions(newRows, topicUuid, levelIds, errors);
         }
 
         if (!updateRows.isEmpty()) {
-            success += saveUpdatedQuestions(updateRows, topicUuid, levelIds, errors);
+            success += saveUpdatedQuestions(updateRows, topicUuid, levelIds, existingBySlug, errors);
         }
 
         return success;
@@ -100,9 +127,9 @@ public class QuestionImportBatchProcessor {
 
     private int saveNewQuestions(List<QuestionImportRow> rows, UUID topicUuid,
                                  Map<String, Short> levelIds, List<ImportError> errors) {
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         List<Question> questions = new ArrayList<>();
-        List<QuestionStructureData> structures = new ArrayList<>();
+        List<QuestionContent> structures = new ArrayList<>();
 
         for (QuestionImportRow row : rows) {
             try {
@@ -116,7 +143,7 @@ public class QuestionImportBatchProcessor {
 
         if (!questions.isEmpty()) {
             questionRepository.saveAll(questions);
-            questionStructureService.saveAllQuestions(questions, structures);
+            questionStructureService.saveAll(questions, structures);
             eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
@@ -124,26 +151,27 @@ public class QuestionImportBatchProcessor {
     }
 
     private int saveUpdatedQuestions(List<QuestionImportRow> rows, UUID topicUuid,
-                                     Map<String, Short> levelIds, List<ImportError> errors) {
-        Instant now = Instant.now();
+                                     Map<String, Short> levelIds,
+                                     Map<String, QuestionLookupData> existingBySlug,
+                                     List<ImportError> errors) {
+        Instant now = Instant.now(clock);
         List<Question> questions = new ArrayList<>();
-        List<QuestionStructureData> structures = new ArrayList<>();
+        List<QuestionContent> structures = new ArrayList<>();
 
         for (QuestionImportRow row : rows) {
             try {
-                UUID existingUuid = row.existingUuid();
-                if (existingUuid != null) {
-                    questions.add(updateQuestion(existingUuid, row, topicUuid, levelIds.get(row.levelCode()), now));
-                    structures.add(prepareStructure(row));
-                }
-            } catch (IllegalArgumentException e) {
+                QuestionLookupData existing = existingBySlug.get(row.slug());
+
+                questions.add(updateQuestion(existing.uuid(), row, topicUuid, levelIds.get(row.levelCode()), now));
+                structures.add(prepareStructure(row));
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 errors.add(buildError(row, e.getMessage()));
             }
         }
 
         if (!questions.isEmpty()) {
             questionRepository.saveAll(questions);
-            questionStructureService.replaceAllQuestions(questions, structures);
+            questionStructureService.replaceAll(questions, structures);
             eventPublisher.publishEvent(new TopicTreeChangedEvent());
         }
 
@@ -151,44 +179,40 @@ public class QuestionImportBatchProcessor {
     }
 
     private Question createQuestion(QuestionImportRow row, UUID topicUuid, Short levelId, Instant now) {
-        return Question.builder()
-                .topicUuid(topicUuid)
-                .slug(row.slug())
-                .question(row.question())
-                .referenceAnswer(row.referenceAnswer())
-                .explanation(row.explanation())
-                .type(row.type())
-                .levelId(levelId)
-                .status(ContentStatus.DRAFT)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
+        return Question.createDraft(
+                topicUuid,
+                row.slug(),
+                row.question(),
+                row.referenceAnswer(),
+                row.explanation(),
+                row.type(),
+                levelId,
+                now
+        );
     }
 
     private Question updateQuestion(UUID uuid, QuestionImportRow row, UUID topicUuid,
                                     Short levelId, Instant now) {
-        Question question = questionRepository.findById(uuid)
+        Question question = questionRepository.findByUuidForUpdate(uuid)
                 .orElseThrow(() -> new IllegalStateException("Вопрос не найден: " + uuid));
 
-        question.setTopicUuid(topicUuid);
-        question.setQuestion(row.question());
-        question.setReferenceAnswer(row.referenceAnswer());
-        question.setExplanation(row.explanation());
-        question.setType(row.type());
-        question.setLevelId(levelId);
-        question.setUpdatedAt(now);
+        // updateContent сам переводит PUBLISHED в DRAFT: опубликованный контент
+        // нельзя менять на месте без прохождения публикации заново.
+        question.updateContent(
+                row.question(),
+                row.referenceAnswer(),
+                row.explanation(),
+                row.type(),
+                levelId,
+                now
+        );
+        question.moveToTopic(topicUuid, now);
 
         return question;
     }
 
-    private QuestionStructureData prepareStructure(QuestionImportRow row) {
-        return QuestionStructureData.builder()
-                .type(row.type())
-                .options(row.options())
-                .correctOptions(row.correctOptions())
-                .matchingPairs(row.matchingPairs())
-                .orderingItems(row.orderingItems())
-                .build();
+    private QuestionContent prepareStructure(QuestionImportRow row) {
+        return questionImportValidator.toContent(row);
     }
 
     private ImportError buildError(QuestionImportRow row, String message) {

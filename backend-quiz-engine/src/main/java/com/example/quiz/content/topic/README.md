@@ -444,9 +444,9 @@ GET /actuator/metrics/cache.hitRate?tag=cache:topicTree
 
 ```
 1. Подготовить topics.xlsx с иерархией
-2. Загрузить: POST /api/v1/admin/import/topics?file=topics.xlsx&archiveMissing=false
+2. Загрузить: POST /api/v1/admin/import/topics?file=topics.xlsx
 3. Проверить ImportResult на ошибки
-4. При необходимости: archiveMissing=true для архивации устаревших тем
+4. Для архивации устаревшей темы использовать отдельную admin-операцию архивации
 ```
 
 ### Сценарий 3: Получение дерева для фронтенда

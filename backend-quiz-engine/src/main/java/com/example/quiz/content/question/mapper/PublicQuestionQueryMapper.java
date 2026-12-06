@@ -1,8 +1,6 @@
 package com.example.quiz.content.question.mapper;
 
-import com.example.quiz.content.question.dto.AdminQuestionResponse;
-import com.example.quiz.content.question.dto.PublicQuestionListResponse;
-import com.example.quiz.content.question.dto.QuestionAnswerResponse;
+import com.example.quiz.content.question.dto.publicapi.*;
 import com.example.quiz.content.question.query.PublicQuestionAnswerView;
 import com.example.quiz.content.question.query.PublicQuestionDetailsView;
 import com.example.quiz.content.question.query.PublicQuestionListView;
@@ -24,29 +22,35 @@ public class PublicQuestionQueryMapper {
         return PublicQuestionListResponse.builder()
                 .uuid(view.uuid())
                 .topicUuid(view.topicUuid())
+                .topicSlug(view.topicSlug())
                 .slug(view.slug())
                 .question(view.question())
                 .type(view.type())
                 .levelId(view.levelId())
+                .levelCode(view.levelCode())
+                .levelName(view.levelName())
                 .build();
     }
 
     /**
-     * Смаппить ответ с содержанием вопроса в DTO ответа
+     * Смаппить публичное содержание вопроса в DTO ответа
+     *
+     * <p>Эталонный ответ и объяснение сюда не попадают: для них есть отдельный endpoint {@code /answer}
      *
      * @param view модель публичного содержания вопроса
-     * @return DTO ответа с содержанием вопроса
+     * @return DTO публичной детали вопроса
      */
-    public AdminQuestionResponse toQuestionResponse(PublicQuestionDetailsView view) {
-        return AdminQuestionResponse.builder()
+    public PublicQuestionDetailsResponse toDetailsResponse(PublicQuestionDetailsView view) {
+        return PublicQuestionDetailsResponse.builder()
                 .uuid(view.uuid())
                 .topicUuid(view.topicUuid())
+                .topicSlug(view.topicSlug())
                 .slug(view.slug())
                 .question(view.question())
-                .referenceAnswer(view.referenceAnswer())
-                .explanation(view.explanation())
                 .type(view.type())
                 .levelId(view.levelId())
+                .levelCode(view.levelCode())
+                .levelName(view.levelName())
                 .build();
     }
 
@@ -56,10 +60,23 @@ public class PublicQuestionQueryMapper {
      * @param view модель ответа и объяснения опубликованного вопроса
      * @return Ответ на вопрос
      */
-    public QuestionAnswerResponse toAnswerResponse(PublicQuestionAnswerView view) {
-        return QuestionAnswerResponse.builder()
+    public PublicQuestionAnswerResponse toAnswerResponse(PublicQuestionAnswerView view) {
+        return PublicQuestionAnswerResponse.builder()
+                .type(view.type())
                 .referenceAnswer(view.referenceAnswer())
                 .explanation(view.explanation())
+                .options(view.options().stream()
+                        .map(option -> new PublicAnswerOptionResponse(
+                                option.text(), option.correct(), option.sortOrder()))
+                        .toList())
+                .matchingPairs(view.matchingPairs().stream()
+                        .map(pair -> new PublicAnswerMatchingPairResponse(
+                                pair.leftText(), pair.rightText(), pair.sortOrder()))
+                        .toList())
+                .orderItems(view.orderItems().stream()
+                        .map(item -> new PublicAnswerOrderItemResponse(
+                                item.text(), item.correctOrder()))
+                        .toList())
                 .build();
     }
 }

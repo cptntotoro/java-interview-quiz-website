@@ -49,7 +49,7 @@ public class QuestionImportServiceImpl extends AbstractImportService<QuestionImp
 
         if (rows.isEmpty()) {
             log.warn("Импорт пропущен: файл не содержит строк для импорта");
-            return buildResult(jobUuid, rows, 0, readResult.errors(), readResult, List.of(), archiveMissing);
+            return buildResult(jobUuid, rows, 0, readResult.errors(), readResult, List.of());
         }
 
         log.info("Начало импорта вопросов для задачи {}: {} строк, {} листов",
@@ -72,7 +72,7 @@ public class QuestionImportServiceImpl extends AbstractImportService<QuestionImp
         log.info("Импорт завершён для задачи {}: статус={}, успешно={}, ошибок={}",
                 jobUuid, status, getGlobalSuccess(sheetResults), errors.size());
 
-        return buildResult(jobUuid, rows, getGlobalSuccess(sheetResults), errors, readResult, sheetResults, archiveMissing);
+        return buildResult(jobUuid, rows, getGlobalSuccess(sheetResults), errors, readResult, sheetResults);
     }
 
     private List<SheetImportResult> processBySheets(PreparedQuestionImport prepared,
@@ -103,8 +103,7 @@ public class QuestionImportServiceImpl extends AbstractImportService<QuestionImp
         UUID topicUuid = prepared.topicUuids().get(sheetName);
 
         try {
-            Map<String, UUID> existingUuids = buildExistingUuidsMap(existingBySlug);
-            int success = batchProcessor.processSheet(sheetRows, topicUuid, prepared.levelIds(), existingUuids, sheetErrors);
+            int success = batchProcessor.processSheet(sheetRows, topicUuid, prepared.levelIds(), existingBySlug, sheetErrors);
             return new SheetImportResult(sheetName, sheetRows.size(), success, sheetErrors.size(), sheetErrors);
         } catch (RuntimeException e) {
             log.error("Ошибка обработки листа '{}': {}", sheetName, e.getMessage());
@@ -116,16 +115,6 @@ public class QuestionImportServiceImpl extends AbstractImportService<QuestionImp
                     .build());
             return new SheetImportResult(sheetName, sheetRows.size(), 0, sheetErrors.size(), sheetErrors);
         }
-    }
-
-    private Map<String, UUID> buildExistingUuidsMap(Map<String, QuestionLookupData> existingBySlug) {
-        return existingBySlug.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        e -> e.getValue().uuid(),
-                        (first, second) -> first,
-                        HashMap::new
-                ));
     }
 
     private int getGlobalSuccess(List<SheetImportResult> sheetResults) {
@@ -143,19 +132,19 @@ public class QuestionImportServiceImpl extends AbstractImportService<QuestionImp
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        if (archiveMissing && !sheetsWithErrors.isEmpty()) {
-            log.info("Архивация отсутствующих вопросов (листов с ошибками: {})", sheetsWithErrors);
-            try {
-                archiveService.archiveMissingQuestions(readResult, prepared, sheetsWithErrors);
-            } catch (RuntimeException exception) {
-                errors.add(ImportError.builder()
-                        .message("Не удалось архивировать отсутствующие вопросы: " + getErrorMessage(exception))
-                        .build());
-            }
-        } else if (!archiveMissing) {
+        if (!archiveMissing) {
             log.info("Автоматическая архивация отключена (archiveMissing=false)");
-        } else {
-            log.info("Нет листов с ошибками — архивация не требуется");
+            return;
+        }
+
+        log.info("Архивация отсутствующих вопросов (листов с ошибками: {})", sheetsWithErrors);
+
+        try {
+            archiveService.archiveMissingQuestions(readResult, prepared, sheetsWithErrors);
+        } catch (RuntimeException exception) {
+            errors.add(ImportError.builder()
+                    .message("Не удалось архивировать отсутствующие вопросы: " + getErrorMessage(exception))
+                    .build());
         }
     }
 

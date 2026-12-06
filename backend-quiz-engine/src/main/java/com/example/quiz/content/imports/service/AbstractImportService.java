@@ -25,14 +25,12 @@ public abstract class AbstractImportService<T extends HasSlug> {
      * @param errors         список ошибок
      * @param readResult     результат чтения Excel
      * @param sheetResults   детализация по листам
-     * @param archiveMissing флаг архивации отсутствующих записей
      * @return результат импорта
      */
     protected ImportResult buildResult(UUID jobUuid, List<T> rows,
                                        int success, List<ImportError> errors,
                                        ExcelReadResult<T> readResult,
-                                       List<SheetImportResult> sheetResults,
-                                       boolean archiveMissing) {
+                                       List<SheetImportResult> sheetResults) {
         return ImportResult.builder()
                 .uuid(jobUuid)
                 .status(determineStatus(errors))

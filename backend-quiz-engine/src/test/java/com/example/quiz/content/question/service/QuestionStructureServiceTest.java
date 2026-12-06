@@ -1,10 +1,10 @@
 package com.example.quiz.content.question.service;
 
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.question.dto.*;
 import com.example.quiz.content.question.entity.Question;
 import com.example.quiz.content.question.entity.QuestionType;
-import com.example.quiz.content.question.structure.QuestionStructureData;
+import com.example.quiz.content.question.structure.MatchingPairData;
+import com.example.quiz.content.question.validation.QuestionContent;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -48,11 +48,11 @@ class QuestionStructureServiceTest {
         void shouldSaveOptions() {
             UUID question = insertQuestion();
 
-            service.save(question, singleChoiceRequest(List.of(
-                    new AdminQuestionOptionRequest("A", true),
-                    new AdminQuestionOptionRequest("B", false),
-                    new AdminQuestionOptionRequest("C", false)
-            )));
+            service.save(question, content(QuestionType.SINGLE_CHOICE,
+                    List.of(new QuestionContent.Option("A", true),
+                            new QuestionContent.Option("B", false),
+                            new QuestionContent.Option("C", false)),
+                    List.of(), List.of()));
 
             assertThat(optionTexts(question)).containsExactly("A", "B", "C");
             assertThat(correctOptionTexts(question)).containsExactly("A");
@@ -63,12 +63,9 @@ class QuestionStructureServiceTest {
         void shouldSaveMatchingPairs() {
             UUID question = insertQuestion();
 
-            service.save(question, new AdminQuestionCreateRequest(
-                    null, "q", "Question", null, null, QuestionType.MATCHING, (short) 1,
-                    null,
-                    List.of(new AdminQuestionMatchingPairRequest("left-1", "right-1"),
-                            new AdminQuestionMatchingPairRequest("left-2", "right-2")),
-                    null));
+            service.save(question, content(QuestionType.MATCHING, List.of(), List.of(
+                    new MatchingPairData("left-1", "right-1"),
+                    new MatchingPairData("left-2", "right-2")), List.of()));
 
             assertThat(count("question_matching_pair", question)).isEqualTo(2);
             assertThat(jdbcClient.sql("""
@@ -85,11 +82,8 @@ class QuestionStructureServiceTest {
         void shouldSaveOrderItems() {
             UUID question = insertQuestion();
 
-            service.save(question, new AdminQuestionCreateRequest(
-                    null, "q", "Question", null, null, QuestionType.ORDERING, (short) 1,
-                    null, null,
-                    List.of(new AdminQuestionOrderItemRequest("first"),
-                            new AdminQuestionOrderItemRequest("second"))));
+            service.save(question, content(QuestionType.ORDERING, List.of(), List.of(),
+                    List.of("first", "second")));
 
             entityManager.flush();
             assertThat(jdbcClient.sql("""
@@ -102,15 +96,15 @@ class QuestionStructureServiceTest {
         }
 
         @Test
-        @DisplayName("Сохраняет структуру из импортированных данных")
+        @DisplayName("Сохраняет структуру из нормализованных данных")
         void shouldSaveImportedStructure() {
             UUID question = insertQuestion();
 
-            service.save(question, QuestionStructureData.builder()
-                    .type(QuestionType.MULTIPLE_CHOICE)
-                    .options(List.of("A", "B", "C"))
-                    .correctOptions(List.of(1, 3))
-                    .build());
+            service.save(question, content(QuestionType.MULTIPLE_CHOICE,
+                    List.of(new QuestionContent.Option("A", true),
+                            new QuestionContent.Option("B", false),
+                            new QuestionContent.Option("C", true)),
+                    List.of(), List.of()));
 
             assertThat(correctOptionTexts(question)).containsExactly("A", "C");
         }
@@ -124,16 +118,15 @@ class QuestionStructureServiceTest {
         @DisplayName("Замена удаляет старые варианты и сохраняет новые")
         void shouldReplaceOptions() {
             UUID question = insertQuestion();
-            service.save(question, singleChoiceRequest(List.of(
-                    new AdminQuestionOptionRequest("old-1", true),
-                    new AdminQuestionOptionRequest("old-2", false)
-            )));
+            service.save(question, content(QuestionType.SINGLE_CHOICE,
+                    List.of(new QuestionContent.Option("old-1", true),
+                            new QuestionContent.Option("old-2", false)),
+                    List.of(), List.of()));
 
-            service.replace(question, new AdminQuestionUpdateRequest(
-                    null, "Question", null, null, QuestionType.SINGLE_CHOICE, (short) 1,
-                    List.of(new AdminQuestionOptionRequest("new-1", false),
-                            new AdminQuestionOptionRequest("new-2", true)),
-                    null, null));
+            service.replace(question, content(QuestionType.SINGLE_CHOICE,
+                    List.of(new QuestionContent.Option("new-1", false),
+                            new QuestionContent.Option("new-2", true)),
+                    List.of(), List.of()));
 
             assertThat(optionTexts(question)).containsExactly("new-1", "new-2");
         }
@@ -142,10 +135,10 @@ class QuestionStructureServiceTest {
         @DisplayName("Удаление очищает все структуры вопроса")
         void shouldDeleteAllStructures() {
             UUID question = insertQuestion();
-            service.save(question, singleChoiceRequest(List.of(
-                    new AdminQuestionOptionRequest("A", true),
-                    new AdminQuestionOptionRequest("B", false)
-            )));
+            service.save(question, content(QuestionType.SINGLE_CHOICE,
+                    List.of(new QuestionContent.Option("A", true),
+                            new QuestionContent.Option("B", false)),
+                    List.of(), List.of()));
 
             service.delete(question);
 
@@ -160,7 +153,7 @@ class QuestionStructureServiceTest {
     class Batch {
 
         @Test
-        @DisplayName("saveAllQuestions сохраняет структуры для вопросов разных типов")
+        @DisplayName("saveAll сохраняет структуры для вопросов разных типов")
         void shouldSaveAllQuestions() {
             UUID first = insertQuestion();
             UUID second = insertQuestion();
@@ -168,18 +161,15 @@ class QuestionStructureServiceTest {
             Question firstQuestion = question(first, QuestionType.SINGLE_CHOICE);
             Question secondQuestion = question(second, QuestionType.ORDERING);
 
-            service.saveAllQuestions(
+            service.saveAll(
                     List.of(firstQuestion, secondQuestion),
                     List.of(
-                            QuestionStructureData.builder()
-                                    .type(QuestionType.SINGLE_CHOICE)
-                                    .options(List.of("A", "B"))
-                                    .correctOptions(List.of(1))
-                                    .build(),
-                            QuestionStructureData.builder()
-                                    .type(QuestionType.ORDERING)
-                                    .orderingItems(List.of("first", "second"))
-                                    .build()
+                            content(QuestionType.SINGLE_CHOICE,
+                                    List.of(new QuestionContent.Option("A", true),
+                                            new QuestionContent.Option("B", false)),
+                                    List.of(), List.of()),
+                            content(QuestionType.ORDERING, List.of(), List.of(),
+                                    List.of("first", "second"))
                     ));
 
             assertThat(count("question_option", first)).isEqualTo(2);
@@ -187,37 +177,59 @@ class QuestionStructureServiceTest {
         }
 
         @Test
-        @DisplayName("replaceAllQuestions заменяет структуры пачкой")
+        @DisplayName("replaceAll заменяет структуры пачкой")
         void shouldReplaceAllQuestions() {
             UUID first = insertQuestion();
-            service.save(first, singleChoiceRequest(List.of(
-                    new AdminQuestionOptionRequest("old", true),
-                    new AdminQuestionOptionRequest("old-2", false)
-            )));
+            service.save(first, content(QuestionType.SINGLE_CHOICE,
+                    List.of(new QuestionContent.Option("old", true),
+                            new QuestionContent.Option("old-2", false)),
+                    List.of(), List.of()));
 
-            service.replaceAllQuestions(
+            service.replaceAll(
                     List.of(question(first, QuestionType.SINGLE_CHOICE)),
-                    List.of(QuestionStructureData.builder()
-                            .type(QuestionType.SINGLE_CHOICE)
-                            .options(List.of("new-1", "new-2"))
-                            .correctOptions(List.of(2))
-                            .build()));
+                    List.of(content(QuestionType.SINGLE_CHOICE,
+                            List.of(new QuestionContent.Option("new-1", false),
+                                    new QuestionContent.Option("new-2", true)),
+                            List.of(), List.of())));
 
             assertThat(optionTexts(first)).containsExactly("new-1", "new-2");
         }
+
+        @Test
+        @DisplayName("replaceAll для пустого набора ничего не делает")
+        void shouldDoNothingForEmptyReplaceAll() {
+            service.replaceAll(List.of(), List.of());
+
+            assertThat(count("question_option", UUID.randomUUID())).isZero();
+        }
+
+        @Test
+        @DisplayName("replaceAll отклоняет несовпадение количества вопросов и структур")
+        void shouldRejectMismatchedReplaceAll() {
+            UUID question = insertQuestion();
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.replaceAll(
+                            List.of(question(question, QuestionType.FREE_TEXT)),
+                            List.of()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Количество вопросов и структур ответа должно совпадать");
+        }
     }
 
-    private AdminQuestionCreateRequest singleChoiceRequest(List<AdminQuestionOptionRequest> options) {
-        return new AdminQuestionCreateRequest(
-                null, "q", "Question", null, null, QuestionType.SINGLE_CHOICE, (short) 1,
-                options, null, null);
+    private QuestionContent content(QuestionType type,
+                                    List<QuestionContent.Option> options,
+                                    List<MatchingPairData> matchingPairs,
+                                    List<String> orderItems) {
+        return new QuestionContent(type, null, options, matchingPairs, orderItems);
     }
 
     private Question question(UUID uuid, QuestionType type) {
-        Question question = new Question();
-        question.setUuid(uuid);
-        question.setType(type);
-        return question;
+        jdbcClient.sql("UPDATE question SET question_type = ? WHERE uuid = CAST(? AS UUID)")
+                .param(type.name())
+                .param(uuid.toString())
+                .update();
+
+        return entityManager.find(Question.class, uuid);
     }
 
     private List<String> optionTexts(UUID questionUuid) {

@@ -7,22 +7,27 @@ import java.util.UUID;
 /**
  * Модель публичного содержания вопроса
  *
- * @param uuid            UUID вопроса
- * @param topicUuid       UUID темы
- * @param slug            слаг
- * @param question        вопрос
- * @param referenceAnswer ответ
- * @param explanation     объяснение
- * @param levelId         идентификатор уровня
+ * <p>Ответ и объяснение сюда не входят: они раскрываются только через отдельный endpoint {@code /answer}
+ *
+ * @param uuid      UUID вопроса
+ * @param topicUuid UUID темы
+ * @param topicSlug слаг темы
+ * @param slug      слаг
+ * @param question  вопрос
+ * @param type      тип вопроса
+ * @param levelId   идентификатор уровня
+ * @param levelCode код уровня
+ * @param levelName название уровня
  */
 public record PublicQuestionDetailsView(
         UUID uuid,
         UUID topicUuid,
+        String topicSlug,
         String slug,
         String question,
-        String referenceAnswer,
-        String explanation,
         QuestionType type,
-        Short levelId
+        Short levelId,
+        String levelCode,
+        String levelName
 ) {
 }

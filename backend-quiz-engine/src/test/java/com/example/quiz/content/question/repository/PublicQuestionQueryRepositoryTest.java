@@ -142,7 +142,7 @@ class PublicQuestionQueryRepositoryTest {
                     null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isEmpty();
             assertThat(repository.findPublishedByTopic(
-                    "core", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    "core", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isEmpty();
             assertThat(repository.findPublishedBySlug("hidden-by-ancestor")).isEmpty();
             assertThat(repository.findPublishedAnswerBySlug("hidden-by-ancestor")).isEmpty();
@@ -162,7 +162,7 @@ class PublicQuestionQueryRepositoryTest {
             insertQuestion(core, "core-q", 1, ContentStatus.PUBLISHED);
 
             List<PublicQuestionListView> result = repository.findPublishedByTopic(
-                    "java", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+                    "java", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(result).extracting(PublicQuestionListView::slug)
                     .containsExactly("java-q");
@@ -175,7 +175,7 @@ class PublicQuestionQueryRepositoryTest {
             insertQuestion(draft, "hidden", 1, ContentStatus.PUBLISHED);
 
             assertThat(repository.findPublishedByTopic(
-                    "draft", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    "draft", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isEmpty();
         }
 
@@ -187,9 +187,70 @@ class PublicQuestionQueryRepositoryTest {
             insertQuestion(java, "senior", 5, ContentStatus.PUBLISHED);
 
             assertThat(repository.findPublishedByTopic(
-                            "java", (short) 2, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                            "java", true, (short) 2, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .extracting(PublicQuestionListView::slug)
                     .containsExactly("junior");
+        }
+
+        @Test
+        @DisplayName("Не включает вопросы подтем при includeDescendants = false")
+        void shouldExcludeDescendantQuestions() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID core = insertTopic("core", java, ContentStatus.PUBLISHED);
+            insertQuestion(java, "parent-q", 1, ContentStatus.PUBLISHED);
+            insertQuestion(core, "child-q", 1, ContentStatus.PUBLISHED);
+
+            List<PublicQuestionListView> result = repository.findPublishedByTopic(
+                    "java", false, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+
+            assertThat(result).extracting(PublicQuestionListView::slug)
+                    .containsExactly("parent-q");
+        }
+    }
+
+    @Nested
+    @DisplayName("Ответ со структурой")
+    class AnswerStructure {
+
+        @Test
+        @DisplayName("Возвращает варианты, пары и элементы порядка")
+        void shouldReturnStructuredAnswer() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
+
+            insertOption(question, "B", false, 2);
+            insertOption(question, "A", true, 1);
+            insertMatchingPair(question, "L2", "R2", 2);
+            insertMatchingPair(question, "L1", "R1", 1);
+            insertOrderItem(question, "Second", 2);
+            insertOrderItem(question, "First", 1);
+
+            var answer = repository.findPublishedAnswerBySlug("q1").orElseThrow();
+
+            assertThat(answer.options())
+                    .extracting(option -> option.text())
+                    .containsExactly("A", "B");
+            assertThat(answer.options())
+                    .extracting(option -> option.correct())
+                    .containsExactly(true, false);
+            assertThat(answer.matchingPairs())
+                    .extracting(pair -> pair.leftText())
+                    .containsExactly("L1", "L2");
+            assertThat(answer.matchingPairs())
+                    .extracting(pair -> pair.rightText())
+                    .containsExactly("R1", "R2");
+            assertThat(answer.orderItems())
+                    .extracting(item -> item.text())
+                    .containsExactly("First", "Second");
+        }
+
+        @Test
+        @DisplayName("Не отдаёт ответ для неопубликованного вопроса")
+        void shouldHideAnswerForDraft() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            insertQuestion(java, "q1", 1, ContentStatus.DRAFT);
+
+            assertThat(repository.findPublishedAnswerBySlug("q1")).isEmpty();
         }
     }
 
@@ -227,7 +288,7 @@ class PublicQuestionQueryRepositoryTest {
             insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
 
             assertThat(repository.findPublishedByTopic(
-                    payload, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    payload, true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isEmpty();
         }
 
@@ -310,5 +371,41 @@ class PublicQuestionQueryRepositoryTest {
                 .update();
 
         return uuid;
+    }
+
+    private void insertOption(UUID questionUuid, String text, boolean correct, int sortOrder) {
+        jdbcClient.sql("""
+                        INSERT INTO question_option (question_uuid, text, correct, sort_order)
+                        VALUES (CAST(? AS UUID), ?, ?, ?)
+                        """)
+                .param(questionUuid.toString())
+                .param(text)
+                .param(correct)
+                .param(sortOrder)
+                .update();
+    }
+
+    private void insertMatchingPair(UUID questionUuid, String left, String right, int sortOrder) {
+        jdbcClient.sql("""
+                        INSERT INTO question_matching_pair
+                            (question_uuid, left_text, right_text, sort_order)
+                        VALUES (CAST(? AS UUID), ?, ?, ?)
+                        """)
+                .param(questionUuid.toString())
+                .param(left)
+                .param(right)
+                .param(sortOrder)
+                .update();
+    }
+
+    private void insertOrderItem(UUID questionUuid, String text, int correctOrder) {
+        jdbcClient.sql("""
+                        INSERT INTO question_order_item (question_uuid, text, correct_order)
+                        VALUES (CAST(? AS UUID), ?, ?)
+                        """)
+                .param(questionUuid.toString())
+                .param(text)
+                .param(correctOrder)
+                .update();
     }
 }

@@ -15,12 +15,12 @@ import java.time.Clock;
 public class TimeConfig {
 
     /**
-     * Системные часы в часовом поясе сервера
+     * Системные часы в UTC
      *
      * @return часы приложения
      */
     @Bean
     public Clock clock() {
-        return Clock.systemDefaultZone();
+        return Clock.systemUTC();
     }
 }

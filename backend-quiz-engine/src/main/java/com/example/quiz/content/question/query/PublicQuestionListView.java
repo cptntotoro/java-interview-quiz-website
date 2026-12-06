@@ -9,16 +9,23 @@ import java.util.UUID;
  *
  * @param uuid      UUID вопроса
  * @param topicUuid UUID темы
+ * @param topicSlug слаг темы
  * @param slug      слаг
  * @param question  вопрос
+ * @param type      тип
  * @param levelId   идентификатор уровня
+ * @param levelCode код уровня
+ * @param levelName название уровня
  */
 public record PublicQuestionListView(
         UUID uuid,
         UUID topicUuid,
+        String topicSlug,
         String slug,
         String question,
         QuestionType type,
-        Short levelId
+        Short levelId,
+        String levelCode,
+        String levelName
 ) {
 }

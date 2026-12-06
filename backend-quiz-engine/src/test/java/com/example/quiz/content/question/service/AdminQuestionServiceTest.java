@@ -7,11 +7,7 @@ import com.example.quiz.common.exception.ResourceNotFoundException;
 import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.common.query.SortDirection;
 import com.example.quiz.content.common.ContentStatus;
-import com.example.quiz.content.question.dto.AdminQuestionBatchCreateRequest;
-import com.example.quiz.content.question.dto.AdminQuestionBatchPublishRequest;
-import com.example.quiz.content.question.dto.AdminQuestionCreateRequest;
-import com.example.quiz.content.question.dto.AdminQuestionUpdateRequest;
-import com.example.quiz.content.question.entity.Question;
+import com.example.quiz.content.question.dto.admin.*;
 import com.example.quiz.content.question.entity.QuestionType;
 import com.example.quiz.content.question.query.AdminQuestionDetailsView;
 import com.example.quiz.content.question.query.AdminQuestionListView;
@@ -65,7 +61,7 @@ class AdminQuestionServiceTest {
             insertQuestion(java, "published", 1, ContentStatus.PUBLISHED);
 
             PageResponse<AdminQuestionListView> page = service.find(
-                    null, null, ContentStatus.PUBLISHED, 0, 20,
+                    null, false, null, ContentStatus.PUBLISHED, 0, 20,
                     QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(AdminQuestionListView::slug)
@@ -82,7 +78,7 @@ class AdminQuestionServiceTest {
             insertQuestion(core, "core-senior", 5, ContentStatus.DRAFT);
 
             PageResponse<AdminQuestionListView> page = service.find(
-                    java, (short) 5, null, 0, 20,
+                    java, false, (short) 5, null, 0, 20,
                     QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(AdminQuestionListView::slug)
@@ -97,7 +93,7 @@ class AdminQuestionServiceTest {
             insertQuestion(java, "omega", 1, ContentStatus.DRAFT);
 
             PageResponse<AdminQuestionListView> page = service.find(
-                    null, null, null, 0, 20, QuestionSortField.SLUG, SortDirection.DESC);
+                    null, false, null, null, 0, 20, QuestionSortField.SLUG, SortDirection.DESC);
 
             assertThat(page.content()).extracting(AdminQuestionListView::slug)
                     .containsExactly("omega", "alpha");
@@ -112,9 +108,9 @@ class AdminQuestionServiceTest {
             insertQuestion(java, "q3", 1, ContentStatus.DRAFT);
 
             PageResponse<AdminQuestionListView> first = service.find(
-                    null, null, null, 0, 2, QuestionSortField.SLUG, SortDirection.ASC);
+                    null, false, null, null, 0, 2, QuestionSortField.SLUG, SortDirection.ASC);
             PageResponse<AdminQuestionListView> second = service.find(
-                    null, null, null, 1, 2, QuestionSortField.SLUG, SortDirection.ASC);
+                    null, false, null, null, 1, 2, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(first.content()).extracting(AdminQuestionListView::slug)
                     .containsExactly("q1", "q2");
@@ -128,7 +124,7 @@ class AdminQuestionServiceTest {
         @DisplayName("Ограничивает size значением 100")
         void shouldNormalizeOversizedPageSize() {
             PageResponse<AdminQuestionListView> page = service.find(
-                    null, null, null, 0, 500, QuestionSortField.SLUG, SortDirection.ASC);
+                    null, false, null, null, 0, 500, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.size()).isEqualTo(100);
         }
@@ -137,10 +133,10 @@ class AdminQuestionServiceTest {
         @DisplayName("Отклоняет отрицательную и слишком большую страницу")
         void shouldRejectOutOfRangePage() {
             assertThatThrownBy(() -> service.find(
-                    null, null, null, -1, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    null, false, null, null, -1, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.find(
-                    null, null, null, 10_001, 20, QuestionSortField.SLUG, SortDirection.ASC))
+                    null, false, null, null, 10_001, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
@@ -148,7 +144,7 @@ class AdminQuestionServiceTest {
         @DisplayName("Отклоняет размер страницы меньше 1")
         void shouldRejectNonPositiveSize() {
             assertThatThrownBy(() -> service.find(
-                    null, null, null, 0, 0, QuestionSortField.SLUG, SortDirection.ASC))
+                    null, false, null, null, 0, 0, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -192,10 +188,10 @@ class AdminQuestionServiceTest {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             UUID question = insertQuestion(java, "q1", 1, ContentStatus.DRAFT);
 
-            Question published = service.publish(question);
+            AdminQuestionResponse published = service.publish(question);
 
-            assertThat(published.getStatus()).isEqualTo(ContentStatus.PUBLISHED);
-            assertThat(published.getPublishedAt()).isNotNull();
+            assertThat(published.status()).isEqualTo(ContentStatus.PUBLISHED);
+            assertThat(published.publishedAt()).isNotNull();
         }
 
         @Test
@@ -214,7 +210,20 @@ class AdminQuestionServiceTest {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             UUID question = insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
 
-            assertThat(service.archive(question).getStatus()).isEqualTo(ContentStatus.ARCHIVED);
+            assertThat(service.archive(question).status()).isEqualTo(ContentStatus.ARCHIVED);
+        }
+
+        @Test
+        @DisplayName("Архивирует черновик")
+        void shouldArchiveDraftQuestion() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertQuestion(java, "q1", 1, ContentStatus.DRAFT);
+
+            AdminQuestionResponse archived = service.archive(question);
+            questionRepository.flush();
+
+            assertThat(archived.status()).isEqualTo(ContentStatus.ARCHIVED);
+            assertThat(archivedFromStatusOf(question)).isEqualTo(ContentStatus.DRAFT);
         }
 
         @Test
@@ -228,9 +237,100 @@ class AdminQuestionServiceTest {
         }
 
         @Test
+        @DisplayName("Бросает 404 при архивации отсутствующего вопроса")
+        void shouldThrowWhenArchivingMissingQuestion() {
+            assertThatThrownBy(() -> service.archive(UUID.randomUUID()))
+                    .isInstanceOf(QuestionNotFoundException.class);
+        }
+
+        @Test
         @DisplayName("Бросает 404 при публикации отсутствующего вопроса")
         void shouldThrowWhenPublishingMissingQuestion() {
             assertThatThrownBy(() -> service.publish(UUID.randomUUID()))
+                    .isInstanceOf(QuestionNotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Восстановление вопроса")
+    class Restore {
+
+        @Test
+        @DisplayName("Возвращает опубликованному вопросу статус PUBLISHED")
+        void shouldRestorePublished() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertArchivedQuestion(java, "q1", ContentStatus.PUBLISHED);
+
+            AdminQuestionResponse restored = service.restore(question);
+            questionRepository.flush();
+
+            assertThat(restored.status()).isEqualTo(ContentStatus.PUBLISHED);
+            assertThat(restored.publishedAt()).isNotNull();
+            assertThat(archivedFromStatusOf(question)).isNull();
+            assertThat(archiveOperationOf(question)).isNull();
+        }
+
+        @Test
+        @DisplayName("Возвращает черновику статус DRAFT без publishedAt")
+        void shouldRestoreDraft() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertArchivedQuestion(java, "q1", ContentStatus.DRAFT);
+
+            AdminQuestionResponse restored = service.restore(question);
+
+            assertThat(restored.status()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(restored.publishedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("Переводит восстановленный PUBLISHED в DRAFT, если цепочка темы не опубликована")
+        void shouldDemoteWhenTopicChainIsNotPublished() {
+            UUID draft = insertTopic("draft", ContentStatus.DRAFT);
+            UUID question = insertArchivedQuestion(draft, "q1", ContentStatus.PUBLISHED);
+
+            AdminQuestionResponse restored = service.restore(question);
+
+            assertThat(restored.status()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(restored.publishedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("Восстанавливает legacy-запись без сохранённого статуса в DRAFT")
+        void shouldRestoreLegacyArchivedToDraft() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertLegacyArchivedQuestion(java, "legacy");
+
+            AdminQuestionResponse restored = service.restore(question);
+
+            assertThat(restored.status()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(restored.publishedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("Запрещает восстановление в архивную тему")
+        void shouldRejectArchivedTopic() {
+            UUID archivedTopic = insertTopic("archived", ContentStatus.ARCHIVED);
+            UUID question = insertArchivedQuestion(archivedTopic, "q1", ContentStatus.DRAFT);
+
+            assertThatThrownBy(() -> service.restore(question))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("восстановите тему");
+        }
+
+        @Test
+        @DisplayName("Запрещает восстановление неархивного вопроса")
+        void shouldRejectRestoringNonArchived() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID question = insertQuestion(java, "q1", 1, ContentStatus.DRAFT);
+
+            assertThatThrownBy(() -> service.restore(question))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        @DisplayName("Бросает 404 при восстановлении отсутствующего вопроса")
+        void shouldThrowForMissingQuestion() {
+            assertThatThrownBy(() -> service.restore(UUID.randomUUID()))
                     .isInstanceOf(QuestionNotFoundException.class);
         }
     }
@@ -246,10 +346,10 @@ class AdminQuestionServiceTest {
             UUID first = insertQuestion(java, "q1", 1, ContentStatus.DRAFT);
             UUID second = insertQuestion(java, "q2", 1, ContentStatus.DRAFT);
 
-            List<Question> published = service.publishBatch(
+            List<AdminQuestionResponse> published = service.publishBatch(
                     new AdminQuestionBatchPublishRequest(List.of(first, second)));
 
-            assertThat(published).extracting(Question::getStatus)
+            assertThat(published).extracting(AdminQuestionResponse::status)
                     .containsOnly(ContentStatus.PUBLISHED);
         }
 
@@ -300,11 +400,31 @@ class AdminQuestionServiceTest {
         void shouldCreateDraftQuestion() {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
 
-            Question created = service.create(freeTextRequest(java, "q1"));
+            AdminQuestionResponse created = service.create(freeTextRequest(java, "q1"));
 
-            assertThat(created.getUuid()).isNotNull();
-            assertThat(created.getStatus()).isEqualTo(ContentStatus.DRAFT);
-            assertThat(created.getSlug()).isEqualTo("q1");
+            assertThat(created.uuid()).isNotNull();
+            assertThat(created.status()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(created.slug()).isEqualTo("q1");
+        }
+
+        @Test
+        @DisplayName("Сохраняет структуру вариантов ответа")
+        void shouldPersistOptions() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            AdminQuestionCreateRequest request = new AdminQuestionCreateRequest(
+                    java, "choice", "Pick two", null, null,
+                    QuestionType.MULTIPLE_CHOICE, (short) 1,
+                    List.of(new AdminQuestionOptionRequest("A", true),
+                            new AdminQuestionOptionRequest("B", true),
+                            new AdminQuestionOptionRequest("C", false)),
+                    null, null);
+
+            AdminQuestionResponse created = service.create(request);
+            questionRepository.flush();
+
+            assertThat(service.findByUuid(created.uuid()).options())
+                    .extracting(option -> option.text())
+                    .containsExactly("A", "B", "C");
         }
 
         @Test
@@ -313,6 +433,21 @@ class AdminQuestionServiceTest {
             assertThatThrownBy(() -> service.create(freeTextRequest(UUID.randomUUID(), "q1")))
                     .isInstanceOf(TopicNotFoundException.class)
                     .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("Отклоняет неактивный уровень сложности")
+        void shouldRejectInactiveLevel() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            jdbcClient.sql("UPDATE question_level SET active = false WHERE id = 2").update();
+            AdminQuestionCreateRequest request = new AdminQuestionCreateRequest(
+                    java, "q1", "Question", "Answer", null,
+                    QuestionType.FREE_TEXT, (short) 2, null, null, null);
+
+            assertThatThrownBy(() -> service.create(request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Уровень сложности")
+                    .hasMessageContaining("2");
         }
 
         @Test
@@ -335,12 +470,12 @@ class AdminQuestionServiceTest {
         void shouldStoreSqlLikeSlugAsPlainText(String slug) {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
 
-            Question created = service.create(freeTextRequest(java, slug));
+            AdminQuestionResponse created = service.create(freeTextRequest(java, slug));
             questionRepository.flush();
 
-            assertThat(service.findByUuid(created.getUuid()).slug()).isEqualTo(slug);
+            assertThat(service.findByUuid(created.uuid()).slug()).isEqualTo(slug);
             assertThat(jdbcClient.sql("SELECT COUNT(*) FROM question WHERE uuid = CAST(? AS UUID)")
-                    .param(created.getUuid().toString())
+                    .param(created.uuid().toString())
                     .query(Long.class)
                     .single()).isEqualTo(1L);
         }
@@ -350,13 +485,13 @@ class AdminQuestionServiceTest {
         void shouldCreateBatchInOrder() {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
 
-            List<Question> created = service.createBatch(new AdminQuestionBatchCreateRequest(List.of(
+            List<AdminQuestionResponse> created = service.createBatch(new AdminQuestionBatchCreateRequest(List.of(
                     freeTextRequest(java, "q1"),
                     freeTextRequest(java, "q2"),
                     freeTextRequest(java, "q3")
             )));
 
-            assertThat(created).extracting(Question::getSlug)
+            assertThat(created).extracting(AdminQuestionResponse::slug)
                     .containsExactly("q1", "q2", "q3");
         }
 
@@ -371,6 +506,20 @@ class AdminQuestionServiceTest {
             )))).isInstanceOf(DuplicateSlugException.class);
 
             assertThat(questionCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("Не создаёт ничего, если slug уже занят в базе")
+        void shouldRejectBatchWithExistingSlug() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            insertQuestion(java, "existing", 1, ContentStatus.DRAFT);
+
+            assertThatThrownBy(() -> service.createBatch(new AdminQuestionBatchCreateRequest(List.of(
+                    freeTextRequest(java, "existing"),
+                    freeTextRequest(java, "new-question")
+            )))).isInstanceOf(DuplicateSlugException.class);
+
+            assertThat(questionCount()).isEqualTo(1);
         }
 
         @Test
@@ -402,11 +551,28 @@ class AdminQuestionServiceTest {
                     core, "Updated question", "Updated answer", "Updated explanation",
                     QuestionType.FREE_TEXT, (short) 5, null, null, null);
 
-            Question updated = service.update(question, request);
+            AdminQuestionResponse updated = service.update(question, request);
 
-            assertThat(updated.getQuestion()).isEqualTo("Updated question");
-            assertThat(updated.getTopicUuid()).isEqualTo(core);
-            assertThat(updated.getLevelId()).isEqualTo((short) 5);
+            assertThat(updated.question()).isEqualTo("Updated question");
+            assertThat(updated.topicUuid()).isEqualTo(core);
+            assertThat(updated.levelId()).isEqualTo((short) 5);
+        }
+
+        @Test
+        @DisplayName("Перенос опубликованного вопроса в другую тему переводит его в DRAFT")
+        void shouldDemotePublishedQuestionWhenTopicChanges() {
+            UUID java = insertTopic("java", ContentStatus.PUBLISHED);
+            UUID core = insertTopic("core", ContentStatus.PUBLISHED);
+            UUID question = insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
+
+            AdminQuestionUpdateRequest request = new AdminQuestionUpdateRequest(
+                    core, "Updated question", "Updated answer", "Updated explanation",
+                    QuestionType.FREE_TEXT, (short) 1, null, null, null);
+
+            AdminQuestionResponse updated = service.update(question, request);
+
+            assertThat(updated.topicUuid()).isEqualTo(core);
+            assertThat(updated.status()).isEqualTo(ContentStatus.DRAFT);
         }
 
         @Test
@@ -449,6 +615,28 @@ class AdminQuestionServiceTest {
                 .param(questionUuid.toString())
                 .query(String.class)
                 .single());
+    }
+
+    private ContentStatus archivedFromStatusOf(UUID questionUuid) {
+        String value = jdbcClient.sql(
+                        "SELECT archived_from_status FROM question WHERE uuid = CAST(? AS UUID)")
+                .param(questionUuid.toString())
+                .query(String.class)
+                .optional()
+                .orElse(null);
+
+        return value == null ? null : ContentStatus.valueOf(value);
+    }
+
+    private UUID archiveOperationOf(UUID questionUuid) {
+        String value = jdbcClient.sql(
+                        "SELECT archive_operation_uuid FROM question WHERE uuid = CAST(? AS UUID)")
+                .param(questionUuid.toString())
+                .query(String.class)
+                .optional()
+                .orElse(null);
+
+        return value == null ? null : UUID.fromString(value);
     }
 
     private long questionCount() {
@@ -495,6 +683,61 @@ class AdminQuestionServiceTest {
                 .param("Explanation " + slug)
                 .param(levelId)
                 .param(status.name())
+                .param(now)
+                .param(now)
+                .update();
+
+        return uuid;
+    }
+
+    private UUID insertArchivedQuestion(UUID topicUuid, String slug, ContentStatus archivedFrom) {
+        UUID uuid = UUID.randomUUID();
+        Timestamp now = Timestamp.from(FIXED_NOW);
+        Timestamp publishedAt = archivedFrom == ContentStatus.PUBLISHED ? now : null;
+
+        jdbcClient.sql("""
+                        INSERT INTO question (uuid, topic_uuid, slug, question, reference_answer,
+                                              explanation, question_type, level_id, status,
+                                              created_at, updated_at, published_at,
+                                              archived_from_status, archive_operation_uuid)
+                        VALUES (CAST(? AS UUID), CAST(? AS UUID), ?, ?, ?, ?,
+                                'FREE_TEXT', 1, 'ARCHIVED', ?, ?, ?,
+                                ?, CAST(? AS UUID))
+                        """)
+                .param(uuid.toString())
+                .param(topicUuid.toString())
+                .param(slug)
+                .param("Question " + slug)
+                .param("Answer " + slug)
+                .param("Explanation " + slug)
+                .param(now)
+                .param(now)
+                .param(publishedAt)
+                .param(archivedFrom.name())
+                .param(UUID.randomUUID().toString())
+                .update();
+
+        return uuid;
+    }
+
+    private UUID insertLegacyArchivedQuestion(UUID topicUuid, String slug) {
+        UUID uuid = UUID.randomUUID();
+        Timestamp now = Timestamp.from(FIXED_NOW);
+
+        jdbcClient.sql("""
+                        INSERT INTO question (uuid, topic_uuid, slug, question, reference_answer,
+                                              explanation, question_type, level_id, status,
+                                              created_at, updated_at, published_at,
+                                              archived_from_status, archive_operation_uuid)
+                        VALUES (CAST(? AS UUID), CAST(? AS UUID), ?, ?, ?, ?,
+                                'FREE_TEXT', 1, 'ARCHIVED', ?, ?, NULL, NULL, NULL)
+                        """)
+                .param(uuid.toString())
+                .param(topicUuid.toString())
+                .param(slug)
+                .param("Question " + slug)
+                .param("Answer " + slug)
+                .param("Explanation " + slug)
                 .param(now)
                 .param(now)
                 .update();

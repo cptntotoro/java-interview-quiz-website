@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -32,15 +33,23 @@ public class QuestionImportArchiveServiceImpl implements QuestionImportArchiveSe
     private final ApplicationEventPublisher eventPublisher;
 
     /**
+     * Источник времени
+     */
+    private final Clock clock;
+
+    /**
      * Конструирует сервис архивации.
      *
      * @param archiveRepository репозиторий для архивации вопросов
      * @param eventPublisher    публикатор событий изменения дерева тем
+     * @param clock             источник времени
      */
     public QuestionImportArchiveServiceImpl(QuestionArchiveRepository archiveRepository,
-                                            ApplicationEventPublisher eventPublisher) {
+                                            ApplicationEventPublisher eventPublisher,
+                                            Clock clock) {
         this.archiveRepository = archiveRepository;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     /**
@@ -81,7 +90,8 @@ public class QuestionImportArchiveServiceImpl implements QuestionImportArchiveSe
                     .distinct()
                     .toList();
 
-            int archived = archiveRepository.archiveMissingQuestions(topicUuid, importedSlugs, Instant.now());
+            int archived = archiveRepository.archiveMissingQuestions(
+                    topicUuid, importedSlugs, UUID.randomUUID(), Instant.now(clock));
             totalArchived += archived;
             log.info("Архивировано {} вопросов в теме '{}' (slug '{}')", archived, topicSlug, topicSlug);
         }

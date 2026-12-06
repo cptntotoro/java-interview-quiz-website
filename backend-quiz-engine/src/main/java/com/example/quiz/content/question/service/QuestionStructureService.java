@@ -1,49 +1,34 @@
 package com.example.quiz.content.question.service;
 
-import com.example.quiz.content.question.dto.AdminQuestionCreateRequest;
-import com.example.quiz.content.question.dto.AdminQuestionUpdateRequest;
 import com.example.quiz.content.question.entity.Question;
-import com.example.quiz.content.question.structure.QuestionStructureData;
+import com.example.quiz.content.question.validation.QuestionContent;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Сервис управления структурой ответа вопроса
+ *
+ * <p>Единственная модель входа — {@link QuestionContent}. Это позволяет
+ * admin API и импорту использовать один и тот же путь сохранения структуры.
  */
 public interface QuestionStructureService {
 
     /**
-     * Сохранить структуру ответа при создании вопроса через админский API
-     *
-     * @param questionUuid UUID созданного вопроса
-     * @param request      запрос на создание вопроса
-     */
-    void save(UUID questionUuid, AdminQuestionCreateRequest request);
-
-    /**
-     * Сохранить структуру ответа импортируемого вопроса
+     * Сохранить структуру ответа вопроса
      *
      * @param questionUuid UUID вопроса
-     * @param structure    структура ответа
+     * @param content      нормализованное содержимое вопроса
      */
-    void save(UUID questionUuid, QuestionStructureData structure);
+    void save(UUID questionUuid, QuestionContent content);
 
     /**
-     * Сохранить структуру ответа при обновлении вопроса через админский API
+     * Заменить структуру ответа вопроса
      *
      * @param questionUuid UUID вопроса
-     * @param request      запрос на обновление вопроса
+     * @param content      новое содержимое вопроса
      */
-    void save(UUID questionUuid, AdminQuestionUpdateRequest request);
-
-    /**
-     * Заменить структуру ответа при обновлении вопроса через админский API
-     *
-     * @param questionUuid UUID вопроса
-     * @param request      запрос на обновление вопроса
-     */
-    void replace(UUID questionUuid, AdminQuestionUpdateRequest request);
+    void replace(UUID questionUuid, QuestionContent content);
 
     /**
      * Удалить структуру ответа вопроса
@@ -53,32 +38,18 @@ public interface QuestionStructureService {
     void delete(UUID questionUuid);
 
     /**
-     * Заменить структуру ответа импортируемого вопроса
+     * Сохранить структуры ответов для списка новых вопросов
      *
-     * @param questionUuid UUID вопроса
-     * @param structure    новая структура ответа
+     * @param questions список вопросов со сгенерированными UUID
+     * @param contents  структуры ответов в том же порядке
      */
-    void replace(UUID questionUuid, QuestionStructureData structure);
+    void saveAll(List<Question> questions, List<QuestionContent> contents);
 
     /**
-     * Сохранить структуры ответа для списка новых вопросов
+     * Заменить структуры ответов для списка обновляемых вопросов
      *
-     * <p>Используется при пакетном импорте для создания структур ответов
-     * сразу для всех вопросов одного листа.
-     *
-     * @param questions    список вопросов со сгенерированными UUID
-     * @param structures   структуры ответов в том же порядке
+     * @param questions список вопросов с обновлёнными данными
+     * @param contents  новые структуры ответов в том же порядке
      */
-    void saveAllQuestions(List<Question> questions, List<QuestionStructureData> structures);
-
-    /**
-     * Заменить структуры ответа для списка обновляемых вопросов
-     *
-     * <p>Используется при пакетном импорте для обновления структур ответов
-     * сразу для всех вопросов одного листа.
-     *
-     * @param questions    список вопросов с обновлёнными данными
-     * @param structures   новые структуры ответов в том же порядке
-     */
-    void replaceAllQuestions(List<Question> questions, List<QuestionStructureData> structures);
+    void replaceAll(List<Question> questions, List<QuestionContent> contents);
 }

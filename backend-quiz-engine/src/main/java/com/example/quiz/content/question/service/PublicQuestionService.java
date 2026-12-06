@@ -22,8 +22,8 @@ public interface PublicQuestionService {
      * @param direction направление сортировки
      * @return страница вопросов
      */
-    PageResponse<PublicQuestionListView> findPublishedByDifficulty(Short levelId, int page, int size,
-                                                                   QuestionSortField sort, SortDirection direction);
+    PageResponse<PublicQuestionListView> findPublished(Short levelId, int page, int size,
+                                                       QuestionSortField sort, SortDirection direction);
 
     /**
      * Получить опубликованный вопрос по слагу
@@ -36,17 +36,19 @@ public interface PublicQuestionService {
     /**
      * Получить опубликованные вопросы темы
      *
-     * @param topicSlug слаг темы
-     * @param levelId   идентификатор уровня
-     * @param page      номер страницы
-     * @param size      размер страницы
-     * @param sort      сортировка
-     * @param direction направление сортировки
+     * @param topicSlug          слаг темы
+     * @param includeDescendants включать вопросы подтем
+     * @param levelId            идентификатор уровня
+     * @param page               номер страницы
+     * @param size               размер страницы
+     * @param sort               сортировка
+     * @param direction          направление сортировки
      * @return страница вопросов
      */
-    PageResponse<PublicQuestionListView> findPublishedByTopicAndDifficulty(String topicSlug, Short levelId,
-                                                                           int page, int size, QuestionSortField sort,
-                                                                           SortDirection direction);
+    PageResponse<PublicQuestionListView> findPublishedByTopic(String topicSlug, boolean includeDescendants,
+                                                              Short levelId, int page, int size,
+                                                              QuestionSortField sort,
+                                                              SortDirection direction);
 
     /**
      * Получить отвеь и объяснение вопроса по слагу

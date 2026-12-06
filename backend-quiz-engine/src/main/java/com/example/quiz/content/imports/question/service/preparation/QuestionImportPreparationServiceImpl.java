@@ -105,21 +105,47 @@ public class QuestionImportPreparationServiceImpl implements QuestionImportPrepa
                 readResult.rows(), topicUuids, levelIds, errors);
         log.debug("Валидировано {} строк из {}", validRows.size(), readResult.rows().size());
 
-        // 7. Поиск существующих вопросов по slug
-        List<QuestionLookupData> existingQuestions = findExistingBySlugs(readResult.rows());
+        // 7. Удаление повторяющихся slug внутри файла
+        List<QuestionImportRow> uniqueRows = removeDuplicateSlugs(validRows, errors);
+
+        // 8. Поиск существующих вопросов по slug
+        List<QuestionLookupData> existingQuestions = findExistingBySlugs(uniqueRows);
         log.debug("Найдено {} существующих вопросов по slug", existingQuestions.size());
 
-        // 8. Поиск вопросов в импортируемых темах
-        List<QuestionLookupData> questionsInImportedTopics = findQuestionsInTopics(topicUuids);
-        log.debug("Найдено {} вопросов в импортируемых темах", questionsInImportedTopics.size());
-
         return PreparedQuestionImport.builder()
-                .rows(validRows)
+                .rows(uniqueRows)
                 .topicUuids(topicUuids)
                 .existingQuestions(existingQuestions)
-                .questionsInImportedTopics(questionsInImportedTopics)
                 .levelIds(levelIds)
                 .build();
+    }
+
+    /**
+     * Оставить только первое вхождение каждого slug.
+     *
+     * <p>Один slug не может описывать два разных вопроса: при повторении
+     * невозможно однозначно определить, какую строку применять. Оставляем
+     * первую строку, а остальные помечаем ошибкой.
+     */
+    private List<QuestionImportRow> removeDuplicateSlugs(List<QuestionImportRow> rows, List<ImportError> errors) {
+        Set<String> seen = new HashSet<>();
+        List<QuestionImportRow> uniqueRows = new ArrayList<>(rows.size());
+
+        for (QuestionImportRow row : rows) {
+            if (seen.add(row.slug())) {
+                uniqueRows.add(row);
+                continue;
+            }
+
+            errors.add(ImportError.builder()
+                    .sheet(row.getSheetName())
+                    .row(row.getRowNumber())
+                    .slug(row.slug())
+                    .message("Дублирующийся slug в файле импорта: " + row.slug())
+                    .build());
+        }
+
+        return uniqueRows;
     }
 
     /**
@@ -140,13 +166,5 @@ public class QuestionImportPreparationServiceImpl implements QuestionImportPrepa
         }
 
         return questionLookupRepository.findBySlugs(slugs);
-    }
-
-    /**
-     * Найти существующие вопросы в импортируемых темах
-     */
-    private List<QuestionLookupData> findQuestionsInTopics(Map<String, UUID> topicUuids) {
-        List<UUID> topicUuidList = new ArrayList<>(topicUuids.values());
-        return questionLookupRepository.findByTopicUuids(topicUuidList);
     }
 }

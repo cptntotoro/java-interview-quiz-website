@@ -43,7 +43,7 @@ class PublicQuestionServiceTest {
 
     @Nested
     @DisplayName("Список вопросов по сложности")
-    class FindPublishedByDifficulty {
+    class FindPublished {
 
         @Test
         @DisplayName("Показывает опубликованные вопросы только из опубликованных тем")
@@ -56,7 +56,7 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "archived-question", 3, ContentStatus.ARCHIVED);
             insertQuestion(draftTopic, "hidden-by-topic", 3, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> page = service.findPublished(
                     null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(PublicQuestionListView::slug)
@@ -72,7 +72,7 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "middle", 4, ContentStatus.PUBLISHED);
             insertQuestion(java, "senior", 5, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> page = service.findPublished(
                     (short) 4, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(PublicQuestionListView::slug)
@@ -87,9 +87,9 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "q2", 1, ContentStatus.PUBLISHED);
             insertQuestion(java, "q3", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> first = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> first = service.findPublished(
                     null, 0, 2, QuestionSortField.SLUG, SortDirection.ASC);
-            PageResponse<PublicQuestionListView> second = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> second = service.findPublished(
                     null, 1, 2, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(first.content()).extracting(PublicQuestionListView::slug)
@@ -109,7 +109,7 @@ class PublicQuestionServiceTest {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> page = service.findPublished(
                     null, 10, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).isEmpty();
@@ -123,7 +123,7 @@ class PublicQuestionServiceTest {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             insertQuestion(java, "q1", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> page = service.findPublished(
                     null, 0, 500, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.size()).isEqualTo(100);
@@ -137,7 +137,7 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "alpha", 1, ContentStatus.PUBLISHED);
             insertQuestion(java, "omega", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByDifficulty(
+            PageResponse<PublicQuestionListView> page = service.findPublished(
                     null, 0, 20, QuestionSortField.SLUG, SortDirection.DESC);
 
             assertThat(page.content()).extracting(PublicQuestionListView::slug)
@@ -147,7 +147,7 @@ class PublicQuestionServiceTest {
         @Test
         @DisplayName("Отклоняет отрицательный номер страницы")
         void shouldRejectNegativePage() {
-            assertThatThrownBy(() -> service.findPublishedByDifficulty(
+            assertThatThrownBy(() -> service.findPublished(
                     null, -1, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("0");
@@ -156,7 +156,7 @@ class PublicQuestionServiceTest {
         @Test
         @DisplayName("Отклоняет слишком большой номер страницы")
         void shouldRejectTooLargePage() {
-            assertThatThrownBy(() -> service.findPublishedByDifficulty(
+            assertThatThrownBy(() -> service.findPublished(
                     null, 10_001, 20, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("10000");
@@ -165,7 +165,7 @@ class PublicQuestionServiceTest {
         @Test
         @DisplayName("Отклоняет размер страницы меньше 1")
         void shouldRejectNonPositiveSize() {
-            assertThatThrownBy(() -> service.findPublishedByDifficulty(
+            assertThatThrownBy(() -> service.findPublished(
                     null, 0, 0, QuestionSortField.SLUG, SortDirection.ASC))
                     .isInstanceOf(IllegalArgumentException.class);
         }
@@ -184,8 +184,8 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "java-q", 3, ContentStatus.PUBLISHED);
             insertQuestion(core, "core-q", 3, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByTopicAndDifficulty(
-                    "java", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> page = service.findPublishedByTopic(
+                    "java", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(PublicQuestionListView::slug)
                     .containsExactly("java-q");
@@ -199,8 +199,8 @@ class PublicQuestionServiceTest {
             UUID draft = insertTopic("draft", ContentStatus.DRAFT);
             insertQuestion(draft, "hidden", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByTopicAndDifficulty(
-                    "draft", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> page = service.findPublishedByTopic(
+                    "draft", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).isEmpty();
         }
@@ -208,8 +208,8 @@ class PublicQuestionServiceTest {
         @Test
         @DisplayName("Возвращает пустую страницу для несуществующей темы")
         void shouldReturnEmptyForUnknownTopic() {
-            PageResponse<PublicQuestionListView> page = service.findPublishedByTopicAndDifficulty(
-                    "ghost", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> page = service.findPublishedByTopic(
+                    "ghost", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).isEmpty();
             assertThat(page.hasNext()).isFalse();
@@ -223,10 +223,10 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "q2", 1, ContentStatus.PUBLISHED);
             insertQuestion(java, "q3", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> first = service.findPublishedByTopicAndDifficulty(
-                    "java", null, 0, 2, QuestionSortField.SLUG, SortDirection.ASC);
-            PageResponse<PublicQuestionListView> second = service.findPublishedByTopicAndDifficulty(
-                    "java", null, 1, 2, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> first = service.findPublishedByTopic(
+                    "java", true, null, 0, 2, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> second = service.findPublishedByTopic(
+                    "java", true, null, 1, 2, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(first.content()).extracting(PublicQuestionListView::slug)
                     .containsExactly("q1", "q2");
@@ -243,8 +243,8 @@ class PublicQuestionServiceTest {
             insertQuestion(java, "junior", 2, ContentStatus.PUBLISHED);
             insertQuestion(java, "senior", 5, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByTopicAndDifficulty(
-                    "java", (short) 5, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> page = service.findPublishedByTopic(
+                    "java", true, (short) 5, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).extracting(PublicQuestionListView::slug)
                     .containsExactly("senior");
@@ -262,12 +262,12 @@ class PublicQuestionServiceTest {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             insertQuestion(java, "visible", 1, ContentStatus.PUBLISHED);
 
-            PageResponse<PublicQuestionListView> page = service.findPublishedByTopicAndDifficulty(
-                    payload, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
+            PageResponse<PublicQuestionListView> page = service.findPublishedByTopic(
+                    payload, true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC);
 
             assertThat(page.content()).isEmpty();
-            assertThat(service.findPublishedByTopicAndDifficulty(
-                    "java", null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC).content())
+            assertThat(service.findPublishedByTopic(
+                    "java", true, null, 0, 20, QuestionSortField.SLUG, SortDirection.ASC).content())
                     .extracting(PublicQuestionListView::slug)
                     .containsExactly("visible");
         }
@@ -278,7 +278,7 @@ class PublicQuestionServiceTest {
     class FindPublishedBySlug {
 
         @Test
-        @DisplayName("Возвращает опубликованный вопрос с ответом и объяснением")
+        @DisplayName("Возвращает опубликованный вопрос без ответа и объяснения")
         void shouldReturnPublishedQuestion() {
             UUID java = insertTopic("java", ContentStatus.PUBLISHED);
             UUID question = insertQuestion(java, "q1", 3, ContentStatus.PUBLISHED);
@@ -287,8 +287,9 @@ class PublicQuestionServiceTest {
 
             assertThat(details.uuid()).isEqualTo(question);
             assertThat(details.topicUuid()).isEqualTo(java);
-            assertThat(details.referenceAnswer()).isEqualTo("Answer q1");
-            assertThat(details.explanation()).isEqualTo("Explanation q1");
+            assertThat(details.topicSlug()).isEqualTo("java");
+            assertThat(details.levelCode()).isEqualTo("JUNIOR_PLUS");
+            assertThat(details.levelName()).isEqualTo("Junior+");
         }
 
         @Test

@@ -25,6 +25,27 @@ public class QuestionLevelRepository {
     }
 
     /**
+     * Проверить, что уровень существует и активен
+     *
+     * @param id идентификатор уровня
+     * @return true, если уровень активен
+     */
+    public boolean existsActiveById(Short id) {
+        if (id == null) {
+            return false;
+        }
+
+        return jdbcClient.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM question_level WHERE id = :id AND active = true
+                        )
+                        """)
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
      * Получить идентификаторы уровней по кодам
      *
      * @param codes коды уровней

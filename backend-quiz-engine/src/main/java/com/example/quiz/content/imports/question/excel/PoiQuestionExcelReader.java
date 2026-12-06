@@ -5,7 +5,7 @@ import com.example.quiz.content.imports.excel.AbstractPoiExcelReader;
 import com.example.quiz.content.imports.question.model.QuestionExcelReadResult;
 import com.example.quiz.content.imports.question.model.QuestionImportRow;
 import com.example.quiz.content.question.entity.QuestionType;
-import com.example.quiz.content.question.structure.MatchingPairImportData;
+import com.example.quiz.content.question.structure.MatchingPairData;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
@@ -74,7 +74,7 @@ public class PoiQuestionExcelReader extends AbstractPoiExcelReader<QuestionImpor
 
         List<String> matchingLeft = splitValues(getValue(row, columns, MATCHING_LEFT, formatter));
         List<String> matchingRight = splitValues(getValue(row, columns, MATCHING_RIGHT, formatter));
-        List<MatchingPairImportData> matchingPairs = parseMatchingPairs(matchingLeft, matchingRight, type);
+        List<MatchingPairData> matchingPairs = parseMatchingPairs(matchingLeft, matchingRight, type);
 
         List<String> orderingItems = splitValues(getValue(row, columns, ORDERING_ITEMS, formatter));
 
@@ -119,7 +119,7 @@ public class PoiQuestionExcelReader extends AbstractPoiExcelReader<QuestionImpor
         return List.copyOf(result);
     }
 
-    private List<MatchingPairImportData> parseMatchingPairs(List<String> left, List<String> right, QuestionType type) {
+    private List<MatchingPairData> parseMatchingPairs(List<String> left, List<String> right, QuestionType type) {
         if (type != QuestionType.MATCHING) {
             return List.of();
         }
@@ -128,10 +128,10 @@ public class PoiQuestionExcelReader extends AbstractPoiExcelReader<QuestionImpor
             throw new IllegalArgumentException("Количество matching_left и matching_right должно совпадать");
         }
 
-        List<MatchingPairImportData> pairs = new ArrayList<>(left.size());
+        List<MatchingPairData> pairs = new ArrayList<>(left.size());
 
         for (int i = 0; i < left.size(); i++) {
-            pairs.add(new MatchingPairImportData(left.get(i), right.get(i)));
+            pairs.add(new MatchingPairData(left.get(i), right.get(i)));
         }
 
         return pairs;

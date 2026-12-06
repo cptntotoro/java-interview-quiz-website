@@ -35,8 +35,8 @@ public class PublicQuestionServiceImpl implements PublicQuestionService {
     }
 
     @Override
-    public PageResponse<PublicQuestionListView> findPublishedByDifficulty(Short levelId, int page, int size,
-                                                                          QuestionSortField sort, SortDirection direction) {
+    public PageResponse<PublicQuestionListView> findPublished(Short levelId, int page, int size,
+                                                              QuestionSortField sort, SortDirection direction) {
         validatePage(page);
         int normalizedSize = normalizeSize(size);
 
@@ -59,14 +59,16 @@ public class PublicQuestionServiceImpl implements PublicQuestionService {
     }
 
     @Override
-    public PageResponse<PublicQuestionListView> findPublishedByTopicAndDifficulty(String topicSlug, Short levelId,
-                                                                                  int page, int size, QuestionSortField sort,
-                                                                                  SortDirection direction) {
+    public PageResponse<PublicQuestionListView> findPublishedByTopic(String topicSlug,
+                                                                     boolean includeDescendants,
+                                                                     Short levelId, int page, int size,
+                                                                     QuestionSortField sort,
+                                                                     SortDirection direction) {
         validatePage(page);
         int normalizedSize = normalizeSize(size);
 
-        List<PublicQuestionListView> questions = publicQuestionQueryRepository.findPublishedByTopic(topicSlug, levelId,
-                page, normalizedSize, sort, direction);
+        List<PublicQuestionListView> questions = publicQuestionQueryRepository.findPublishedByTopic(
+                topicSlug, includeDescendants, levelId, page, normalizedSize, sort, direction);
 
         boolean hasNext = questions.size() > normalizedSize;
 

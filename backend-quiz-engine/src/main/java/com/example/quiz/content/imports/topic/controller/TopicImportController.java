@@ -28,10 +28,8 @@ public class TopicImportController extends AbstractImportController {
     }
 
     @PostMapping(value = "/import/topics", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResult> importTopics(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(name = "archiveMissing", defaultValue = "false") boolean archiveMissing) {
-        return importContentAsResponseEntity(file, archiveMissing);
+    public ResponseEntity<ImportResult> importTopics(@RequestParam("file") MultipartFile file) {
+        return importContentAsResponseEntity(file);
     }
 
     @Override

@@ -1,6 +1,6 @@
 package com.example.quiz.content.question.mapper;
 
-import com.example.quiz.content.question.dto.AdminQuestionResponse;
+import com.example.quiz.content.question.dto.admin.AdminQuestionResponse;
 import com.example.quiz.content.question.entity.Question;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +29,7 @@ public class AdminQuestionMapper {
                 .status(question.getStatus())
                 .createdAt(question.getCreatedAt())
                 .updatedAt(question.getUpdatedAt())
+                .publishedAt(question.getPublishedAt())
                 .build();
     }
 }

@@ -11,6 +11,9 @@ import org.springframework.stereotype.Service;
 import java.io.ByteArrayInputStream;
 import java.util.UUID;
 
+/**
+ * Сервис управления задачами импорта вопросов
+ */
 @Slf4j
 @Service
 public class QuestionImportJobService extends AbstractImportJobService {

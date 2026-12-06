@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+
+    <!-- ===== SEO ===== -->
+    <title>Java Interview Prep — JIP: подготовка к Java-собеседованию</title>
+    <meta name="description"
+          content="Java Interview Prep помогает собрать знания в систему для Java собеседований: темы, разные форматы вопросов, разбор ответов и интервальное повторение.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#100f1a">
+    <!-- TODO: после публикации добавить canonical, og:url и og:image с реальным доменом -->
+
+    <!-- ===== Open Graph ===== -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Java Interview Prep — JIP">
+    <meta property="og:locale" content="ru_RU">
+    <meta property="og:title" content="Java Interview Prep — JIP: подготовка к Java-собеседованию">
+    <meta property="og:description"
+          content="Собери знания в систему для Java собеседований">
+
+    <!-- ===== Assets ===== -->
+    <link rel="icon" href="logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="landing-page.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+
+<div class="layout">
+    <header class="header">
+        <div class="header__inner">
+            <a class="header__logo" href="landing-page.html" aria-label="Java Interview Prep — JIP — на главную">
+                <img class="header__logo-image" src="logo.svg" alt="" width="146" height="48">
+            </a>
+            <nav class="header__nav" aria-label="Основная навигация">
+                <a class="header__nav-link" href="#how-it-works">Как это работает</a>
+                <a class="header__nav-link" href="#question-types">Что тренируем</a>
+                <a class="header__nav-link" href="#diagnostic">Проверка знаний</a>
+                <a class="header__auth-link button button--secondary" href="auth.html">Войти</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main" class="main">
+
+        <!-- ===== Hero ===== -->
+        <section class="section-card hero" aria-labelledby="hero-title">
+            <div class="hero__card">
+                <div class="hero__content">
+                    <p class="hero__eyebrow">Java Interview Prep — JIP</p>
+                    <h1 id="hero-title" class="hero__title">Подготовка к <span
+                            class="hero__title-accent">Java</span> собеседованию</h1>
+
+                    <p class="hero__subtitle">
+                        Готовься к собеседованию на реальных вопросах, чтобы получать офферы быстрее. Вся теория с
+                        курсов - в одном месте.
+                    </p>
+
+                    <div class="hero__actions">
+                        <a href="auth.html?mode=register" class="button button--primary">Начать подготовку<span
+                                class="button__icon" aria-hidden="true">→</span></a>
+                        <a href="#how-it-works" class="button button--secondary">Как это работает</a>
+                    </div>
+                </div>
+
+                <div class="hero__preview" aria-hidden="true">
+                    <div class="preview-topic">
+                        <span class="preview-topic__label">Spring</span>
+                        <span class="preview-topic__track">
+                            <span class="preview-topic__fill"></span>
+                        </span>
+                    </div>
+
+                    <div class="preview-stack">
+                        <div class="preview-stack__item preview-stack__item--1">
+                            <div class="preview-card preview-card--question preview-card--choice"
+                                 data-question-type="CHOICE">
+                                <div class="preview-card__head">
+                                    <span class="preview-card__dot"></span>
+                                    <span class="preview-line preview-line--long"></span>
+                                </div>
+                                <span class="preview-line preview-line--medium"></span>
+                                <div class="preview-options">
+                                    <span class="preview-option"></span>
+                                    <span class="preview-option preview-option--active"></span>
+                                    <span class="preview-option"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="preview-stack__item preview-stack__item--2">
+                            <div class="preview-card preview-card--question preview-card--matching"
+                                 data-question-type="MATCHING">
+                                <div class="preview-card__head">
+                                    <span class="preview-card__dot"></span>
+                                    <span class="preview-line preview-line--long"></span>
+                                </div>
+                                <div class="preview-match">
+                                    <span class="preview-match__item"></span>
+                                    <span class="preview-match__link"></span>
+                                    <span class="preview-match__item"></span>
+                                    <span class="preview-match__item"></span>
+                                    <span class="preview-match__link"></span>
+                                    <span class="preview-match__item"></span>
+                                    <span class="preview-match__item"></span>
+                                    <span class="preview-match__link"></span>
+                                    <span class="preview-match__item"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="preview-stack__item preview-stack__item--3">
+                            <div class="preview-card preview-card--question preview-card--definition"
+                                 data-question-type="DEFINITION_TO_TERM">
+                                <div class="preview-card__head">
+                                    <span class="preview-card__dot"></span>
+                                    <span class="preview-line preview-line--long"></span>
+                                </div>
+                                <div class="preview-definition">
+                                    <span class="preview-line preview-line--long"></span>
+                                    <span class="preview-line preview-line--medium"></span>
+                                    <span class="preview-line preview-line--short"></span>
+                                </div>
+                                <div class="preview-terms">
+                                    <span class="preview-term"></span>
+                                    <span class="preview-term preview-term--active"></span>
+                                    <span class="preview-term"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+<!--                <ul class="feature-list">-->
+<!--                    <li class="feature-list__item">-->
+<!--                        <svg class="feature-list__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">-->
+<!--                            <path d="M14.74,14.69q0.31-0.31 0.31-0.74t-0.31-0.74T14,12.9t-0.74,0.31t-0.31,0.74t0.31,0.74T14,15t0.74-0.31ZM13.25,11.8h1.5q0-0.72 0.15-1.06t0.7-0.89q0.75-0.75 1-1.21t0.25-1.09q0-1.13-0.79-1.84Q15.28,5 14,5q-1.02,0-1.79,0.57T11.15,7.1L12.5,7.65q0.23-0.63 0.61-0.94T14,6.4q0.6,0 0.98,0.34q0.38,0.34 0.38,0.91q0,0.35-0.2,0.66T14.45,9.1q-0.83,0.72-1.01,1.14T13.25,11.8ZM8,18q-0.82,0-1.41-0.59T6,16V4Q6,3.17 6.59,2.59T8,2H20q0.83,0 1.41,0.59T22,4V16q0,0.82-0.59,1.41T20,18H8Zm0-2H20V4H8V16ZM4,22q-0.82,0-1.41-0.59T2,20V6H4V20H18v2H4ZM8,4V16V4Z"/>-->
+<!--                        </svg>-->
+<!--                        <span class="feature-list__text">Вопросы по языку и технологиям</span>-->
+<!--                    </li>-->
+<!--                    <li class="feature-list__item">-->
+<!--                        <svg class="feature-list__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">-->
+<!--                            <path d="M11.68,21q-1.82-0.02-3.4-0.35Q6.7,20.33 5.53,19.79T3.68,18.54T3,17q0,0.82 0.68,1.54t1.85,1.25t2.75,0.86T11.68,21ZM11.3,16q-0.95-0.05-1.84-0.16q-0.89-0.11-1.69-0.3T6.28,15.1T5,14.53q0.58,0.32 1.28,0.57t1.5,0.44q0.8,0.19 1.69,0.3T11.3,16ZM12,9.02q2.23,0 4.48-0.66T19,7.02Q18.73,6.3 16.49,5.65T12,5Q9.73,5 7.54,5.64T5,7.02Q5.35,7.7 7.54,8.36T12,9.02ZM17.5,21h1V16.9l1.8,1.8L21,18l-3-3l-3,3l0.7,0.7l1.8-1.8V21Zm-3.04,0.54Q13,20.08 13,18t1.46-3.54T18,13t3.54,1.46T23,18t-1.46,3.54T18,23q-2.07,0-3.54-1.46Zm-3.39-2.56q0.07,0.55 0.22,1.05T11.68,21q-1.82-0.02-3.4-0.35Q6.7,20.33 5.53,19.79T3.68,18.54T3,17V7Q3,5.35 5.64,4.17T12,3t6.36,1.17T21,7v4.67q-0.47-0.22-0.97-0.38T19,11.08V9.52q-1.3,0.73-3.1,1.1T12,11q-2.13,0-3.92-0.38T5,9.52v2.53q1.28,1.18 3.26,1.56T12,14q0.08,0 0.14,0t0.14,0q-0.32,0.45-0.56,0.95T11.3,16q-1.9-0.1-3.53-0.46T5,14.53V17q0.18,0.32 0.75,0.66q0.58,0.34 1.4,0.6t1.84,0.45t2.09,0.26Z"/>-->
+<!--                        </svg>-->
+<!--                        <span class="feature-list__text">База постоянно обновляется</span>-->
+<!--                    </li>-->
+<!--                    <li class="feature-list__item">-->
+<!--                        <svg class="feature-list__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">-->
+<!--                            <path d="M4,19H8V11H4v8Zm6,0h4V5H10V19Zm6,0h4V13H16v6ZM2,21V9H8V3h8v8h6V21H2Z"/>-->
+<!--                        </svg>-->
+<!--                        <span class="feature-list__text">Стань лучшим кандидатом</span>-->
+<!--                    </li>-->
+<!--                </ul>-->
+            </div>
+        </section>
+
+        <!-- ===== Problem ===== -->
+        <section class="section-card problem" aria-labelledby="problem-title">
+            <div class="problem__card">
+                <div class="problem__content">
+                    <h2 id="problem-title" class="section-title">Опыт есть — уверенности на интервью нет</h2>
+
+                    <p class="section-subtitle">
+                        Пет-проекты и коммерческий опыт показывают, что вы умеете писать код. Но на собеседовании
+                        проверяют другое: понимание механизмов, умение объяснять решения, находить ошибки и отвечать
+                        структурно. Intern, Junior, Junior+, Middle и Senior могут одинаково теряться, если знания не
+                        собраны в систему.
+                    </p>
+
+                    <ul class="pain-list" role="list">
+                        <li class="pain-item">
+                            <span class="pain-item__marker" aria-hidden="true">01</span>
+                            <div>
+                                <h3>Пет-проект не равен системным знаниям</h3>
+                                <p>Можно собрать приложение, но не объяснить, как работает коллекция под капотом.</p>
+                            </div>
+                        </li>
+                        <li class="pain-item">
+                            <span class="pain-item__marker" aria-hidden="true">02</span>
+                            <div>
+                                <h3>Коммерческий опыт не закрывает теорию</h3>
+                                <p>Можно годами писать код и не отвечать на вопросы про JVM, GC, транзакции и
+                                    конкурентность.</p>
+                            </div>
+                        </li>
+                        <li class="pain-item">
+                            <span class="pain-item__marker" aria-hidden="true">03</span>
+                            <div>
+                                <h3>На интервью нужен структурированный ответ</h3>
+                                <p>Недостаточно «знать» — нужно объяснить, сравнить, привести пример и назвать
+                                    trade-offs.</p>
+                            </div>
+                        </li>
+                        <li class="pain-item">
+                            <span class="pain-item__marker" aria-hidden="true">04</span>
+                            <div>
+                                <h3>Пробелы обнаруживаются уже на собеседовании</h3>
+                                <p>И тогда становится поздно что-то исправлять.</p>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="problem__preview" aria-hidden="true">
+                    <span class="problem-node problem-node--1">Java Core</span>
+                    <span class="problem-node problem-node--2">Spring</span>
+                    <span class="problem-node problem-node--3">SQL</span>
+                    <span class="problem-node problem-node--4">JVM</span>
+                    <span class="problem-node problem-node--5">Архитектура</span>
+                    <span class="problem-node problem-node--6">Паттерны</span>
+                    <span class="problem-node problem-node--center">?</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== How it works ===== -->
+        <section id="how-it-works" class="section-card how" aria-labelledby="how-title">
+            <h2 id="how-title" class="section-title">Тестирование, которое превращается в обучение</h2>
+            <p class="section-subtitle">
+                Отвечай на вопросы, получай разбор, отслеживай прогресс по темам и возвращайся к материалу в нужный
+                момент. Вопрос считается выученным не после одного правильного ответа, а после серии верных ответов
+                через интервалы.
+            </p>
+
+            <ol class="how__steps" role="list">
+                <li class="how-step">
+                    <span class="how-step__badge" aria-hidden="true">01</span>
+                    <h3>Выбери тему и уровень</h3>
+                    <p>Дерево тем и 5 уровней: Intern, Junior, Junior+, Middle, Senior.</p>
+                </li>
+                <li class="how-step">
+                    <span class="how-step__badge" aria-hidden="true">02</span>
+                    <h3>Отвечай в разных форматах</h3>
+                    <p>Выбор ответа, свободный ответ, поиск ошибки, сопоставление и другие форматы.</p>
+                </li>
+                <li class="how-step">
+                    <span class="how-step__badge" aria-hidden="true">03</span>
+                    <h3>Смотри прогресс по вопросам</h3>
+                    <p>Выучено, в изучении, ждёт повторения — прогресс считается по вопросам, а не по страницам.</p>
+                </li>
+                <li class="how-step">
+                    <span class="how-step__badge" aria-hidden="true">04</span>
+                    <h3>Повторяй по интервалам</h3>
+                    <p>Вопросы возвращаются через 1, 3, 7, 14 и 30 дней. Ошибся — интервал короче, ответил уверенно —
+                        длиннее.</p>
+                </li>
+            </ol>
+
+            <div class="how__details">
+                <div class="inside-panel">
+                    <h3 class="inside-panel__title">Что внутри</h3>
+                    <ul class="inside-list" role="list">
+                        <li><strong>1000+</strong> вопросов</li>
+                        <li><strong>9</strong> типов вопросов</li>
+                        <li><strong>70+</strong> тем</li>
+                        <li><strong>5</strong> уровней</li>
+                        <li>Эталонные ответы и объяснения</li>
+                        <li>Подсказки и материалы</li>
+                        <li>Интервальное повторение</li>
+                    </ul>
+                </div>
+
+                <figure class="hero__preview hero__preview--product" aria-labelledby="hero-preview-title">
+                    <div class="preview-sources">
+                        <p class="preview-sources__eyebrow">Источники</p>
+                        <p class="preview-sources__title" id="hero-preview-title">
+                            Материалы всех школ программирования в одном месте
+                        </p>
+
+                        <ul class="preview-schools" role="list" aria-label="Школы программирования">
+                            <li class="preview-school">
+                                <img src="schools/skillbox.png" alt="Skillbox" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/geekbrains.png" alt="GeekBrains" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/ibs.png" alt="Учебный центр IBS" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/yandex-practicum.png" alt="Яндекс Практикум" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/netology.png" alt="Нетология" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/javarush.png" alt="Javarush" width="40" height="40">
+                            </li>
+                            <li class="preview-school">
+                                <img src="schools/skill-factory.jpg" alt="Java Mentor" width="40" height="40">
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="preview-question" aria-hidden="true">
+                        <div class="preview-question__top">
+                            <span class="preview-question__dot"></span>
+                            <span class="preview-skeleton preview-skeleton--long"></span>
+                        </div>
+                        <span class="preview-skeleton preview-skeleton--medium"></span>
+                        <span class="preview-skeleton preview-skeleton--short"></span>
+
+                        <div class="preview-question__actions">
+                            <span class="preview-action preview-action--primary">Проверить</span>
+                            <span class="preview-action">Показать объяснение</span>
+                            <span class="preview-action">Показать материалы</span>
+                        </div>
+                    </div>
+
+                    <figcaption class="visually-hidden">
+                        Интерфейс сервиса: панель с материалами школ программирования и карточка вопроса
+                        с кнопками «Проверить», «Показать объяснение» и «Показать материалы».
+                    </figcaption>
+                </figure>
+
+                <div class="progress-panel">
+                    <h3 class="inside-panel__title">Прогресс по темам</h3>
+
+                    <div class="progress-card">
+                        <div class="progress-card__header">
+                            <span>Java Core</span>
+                            <span>68%</span>
+                        </div>
+                        <div class="progress-bar" role="img" aria-label="Java Core: 68 процентов">
+                            <span class="progress-bar__fill" style="--progress: 68%"></span>
+                        </div>
+                        <div class="progress-card__meta">
+                            <span class="status-chip status-chip--mastered">Выучено 34</span>
+                            <span class="status-chip status-chip--learning">В изучении 8</span>
+                            <span class="status-chip status-chip--review">К повторению 12</span>
+                        </div>
+                    </div>
+
+                    <div class="progress-card">
+                        <div class="progress-card__header">
+                            <span>Collections</span>
+                            <span>42%</span>
+                        </div>
+                        <div class="progress-bar" role="img" aria-label="Collections: 42 процента">
+                            <span class="progress-bar__fill" style="--progress: 42%"></span>
+                        </div>
+                        <div class="progress-card__meta">
+                            <span class="status-chip status-chip--mastered">Выучено 12</span>
+                            <span class="status-chip status-chip--learning">В изучении 6</span>
+                            <span class="status-chip status-chip--review">К повторению 4</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Stats ===== -->
+        <section class="stats-band" aria-label="Масштаб базы знаний">
+            <div class="stats-band__item">
+                <span class="stats-band__value">70+</span>
+                <span class="stats-band__label">тем</span>
+            </div>
+            <div class="stats-band__item">
+                <span class="stats-band__value">1000+</span>
+                <span class="stats-band__label">вопросов в базе</span>
+            </div>
+        </section>
+
+        <!-- ===== Question types ===== -->
+        <section id="question-types" class="section-card question-types" aria-labelledby="question-types-title">
+            <h2 id="question-types-title" class="section-title">Что тренируют вопросы</h2>
+            <p class="section-subtitle">
+                На собеседовании недостаточно выбрать вариант. Нужно объяснить, найти ошибку, сопоставить понятия и
+                восстановить порядок. Поэтому и тренировка должна быть разной.
+            </p>
+
+            <ul class="skill-grid" role="list">
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <path d="M8 9 5 12l3 3M16 9l3 3-3 3M14 5l-4 14"/>
+                        </svg>
+                    </span>
+                    <h3>Понимание механизмов</h3>
+                    <p>Как устроены коллекции, JVM, GC, Spring и конкурентность — не на уровне терминов, а на уровне
+                        причин.</p>
+                </li>
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <circle cx="11" cy="11" r="6"/>
+                            <path d="m16 16 4 4M9 9l4 4M13 9l-4 4"/>
+                        </svg>
+                    </span>
+                    <h3>Поиск ошибок</h3>
+                    <p>Найди проблему в коде и объясни, почему она возникает — как на реальном ревью или интервью.</p>
+                </li>
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <circle cx="6" cy="6" r="2.5"/>
+                            <circle cx="18" cy="6" r="2.5"/>
+                            <circle cx="12" cy="18" r="2.5"/>
+                            <path d="M8.5 6h7M7.5 8l3 7.5M16.5 8l-3 7.5"/>
+                        </svg>
+                    </span>
+                    <h3>Структура и связи</h3>
+                    <p>Сопоставь понятия и восстанови порядок этапов — чтобы видеть систему, а не отдельные факты.</p>
+                </li>
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <path d="M12 4v16M5 7h14M7 7l-3 6a3 3 0 0 0 6 0L7 7ZM17 7l-3 6a3 3 0 0 0 6 0l-3-6Z"/>
+                        </svg>
+                    </span>
+                    <h3>Выбор и сравнение</h3>
+                    <p>Сравни подходы и назови trade-offs — то, что отличает уверенный ответ от заученного.</p>
+                </li>
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <path d="M5 6h14v9H9l-4 4V6Z"/>
+                            <path d="M9 10h6M9 13h4"/>
+                        </svg>
+                    </span>
+                    <h3>Объяснение своими словами</h3>
+                    <p>Сформулируй ответ так, как его ждут на интервью: коротко, структурно и по делу.</p>
+                </li>
+                <li class="skill-card">
+                    <span class="skill-card__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                            <circle cx="12" cy="12" r="8"/>
+                            <circle cx="12" cy="12" r="3"/>
+                            <path d="M12 4v2M12 18v2M4 12h2M18 12h2"/>
+                        </svg>
+                    </span>
+                    <h3>Применение в сценариях</h3>
+                    <p>Реши задачу, а не просто вспомни определение: выбери инструмент и объясни решение.</p>
+                </li>
+            </ul>
+
+            <ul class="feature-strip" role="list">
+                <li>Подсказки</li>
+                <li>Эталонные ответы</li>
+                <li>Объяснения</li>
+                <li>Материалы по теме</li>
+                <li>Повторение</li>
+            </ul>
+        </section>
+
+        <!-- ===== Diagnostic ===== -->
+        <section id="diagnostic" class="section-card diagnostic" aria-labelledby="diagnostic-title">
+            <div class="diagnostic__content">
+                <h2 id="diagnostic-title" class="section-title">Проверь, готов ли ты к собеседованию</h2>
+                <p class="diagnostic__subtitle">
+                    12 сложных вопросов из языка, фреймворков, баз данных, архитектуры и паттернов. Тест специально
+                    непростой: он показывает реальный разрыв, а не льстит результату.
+                </p>
+                <div class="diagnostic__actions">
+                    <a href="/diagnostic" class="button button--primary">Пройти тестирование<span class="button__icon"
+                                                                                                  aria-hidden="true">→</span></a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Evidence ===== -->
+        <section class="section-card evidence" aria-labelledby="evidence-title">
+            <h2 id="evidence-title" class="section-title">Методика, которая опирается на исследования</h2>
+            <p class="section-subtitle">
+                Мы не обещаем магию. Мы используем методы, которые проверяются в психологии обучения десятилетиями.
+            </p>
+
+            <div class="evidence-grid">
+                <article class="evidence-card">
+                    <p class="evidence-card__metric">61% <span>против 40%</span></p>
+                    <h3>Практика извлечения</h3>
+                    <p>Через неделю после трёх тестов студенты вспомнили 61% материала против 40% у тех, кто трижды
+                        перечитывал.</p>
+                    <a class="evidence-card__source" href="https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+                       target="_blank" rel="noopener noreferrer">Roediger &amp; Karpicke, 2006</a>
+                </article>
+
+                <article class="evidence-card">
+                    <p class="evidence-card__metric">d = 0,48</p>
+                    <h3>Обратная связь</h3>
+                    <p>Мета-анализ 435 исследований и более 61 000 учащихся: обратная связь улучшает результат, но
+                        особенно — объяснение, что именно исправить.</p>
+                    <a class="evidence-card__source" href="https://doi.org/10.3389/fpsyg.2019.03087" target="_blank"
+                       rel="noopener noreferrer">Wisniewski et al., 2020</a>
+                </article>
+
+                <article class="evidence-card">
+                    <p class="evidence-card__metric">839 <span>/ 317</span></p>
+                    <h3>Интервальные повторения</h3>
+                    <p>839 оценок в 317 экспериментах: распределённая практика улучшает удержание. Оптимальный
+                        интервал растёт вместе с горизонтом.</p>
+                    <a class="evidence-card__source" href="https://doi.org/10.1037/0033-2909.132.3.354" target="_blank"
+                       rel="noopener noreferrer">Cepeda et al., 2006</a>
+                </article>
+
+                <article class="evidence-card">
+                    <p class="evidence-card__metric">g = 0,42</p>
+                    <h3>Перемешивание</h3>
+                    <p>59 исследований: перемешивание помогает, но лучше работает на похожих и сложных материалах.
+                        Для новичков сначала нужен базовый блок.</p>
+                    <a class="evidence-card__source" href="https://doi.org/10.1037/bul0000209" target="_blank"
+                       rel="noopener noreferrer">Brunmair &amp; Richter, 2019</a>
+                </article>
+
+                <article class="evidence-card evidence-card--wide">
+                    <p class="evidence-card__metric">g = 0,55</p>
+                    <h3>Самообъяснение</h3>
+                    <p>64 отчёта: проговаривание «почему» улучшает понимание и перенос. Поэтому после свободного
+                        ответа мы просим сформулировать объяснение своими словами.</p>
+                    <a class="evidence-card__source" href="https://doi.org/10.1007/s10648-018-9434-x" target="_blank"
+                       rel="noopener noreferrer">Bisra et al., 2018</a>
+                </article>
+            </div>
+
+            <p class="evidence__note">
+                Это принципы обучения, а не гарантия оффера. Эффективность платформы мы измеряем отдельно:
+                pre/post-тесты,
+                удержание на 7 и 30 день, калибровка уверенности.
+            </p>
+        </section>
+
+        <!-- ===== Retention ===== -->
+        <section class="section-card retention" aria-labelledby="retention-title">
+            <h2 id="retention-title" class="section-title">Повторение, которое работает на долгую память</h2>
+            <p class="section-subtitle">
+                Вопрос возвращается не сразу, а через интервалы — когда ты начинаешь его забывать. Так повторение
+                занимает меньше времени, а держится дольше.
+            </p>
+
+            <div class="retention__layout">
+                <div>
+                    <ol class="retention__timeline" role="list">
+                        <li class="retention__step">
+                            <span class="retention__dot" aria-hidden="true"></span>
+                            <strong>1 день</strong>
+                            <span>первый повтор</span>
+                        </li>
+                        <li class="retention__step">
+                            <span class="retention__dot" aria-hidden="true"></span>
+                            <strong>3 дня</strong>
+                            <span>закрепление</span>
+                        </li>
+                        <li class="retention__step">
+                            <span class="retention__dot" aria-hidden="true"></span>
+                            <strong>7 дней</strong>
+                            <span>проверка</span>
+                        </li>
+                        <li class="retention__step">
+                            <span class="retention__dot" aria-hidden="true"></span>
+                            <strong>14 дней</strong>
+                            <span>перенос</span>
+                        </li>
+                        <li class="retention__step">
+                            <span class="retention__dot" aria-hidden="true"></span>
+                            <strong>30 дней</strong>
+                            <span>долгая память</span>
+                        </li>
+                    </ol>
+
+                    <ul class="retention__rules" role="list">
+                        <li>3 верных ответа в разные дни без подсказок — вопрос считается выученным.</li>
+                        <li>Ошибка — возврат на шаг назад, следующий повтор завтра.</li>
+                        <li>Подсказка — вопрос остаётся в тренировке, «чистая» серия не растёт.</li>
+                        <li>Низкая уверенность — интервал короче, высокая — длиннее.</li>
+                    </ul>
+                </div>
+
+                <div class="review-card" role="group" aria-label="Пример очереди повторений">
+                    <div class="review-card__header">
+                        <span>Сегодня к повторению</span>
+                        <span class="review-card__count">7</span>
+                    </div>
+                    <ul class="review-list" role="list">
+                        <li>
+                            <span>ConcurrentHashMap</span>
+                            <span>через 7 дней</span>
+                        </li>
+                        <li>
+                            <span>Spring Bean lifecycle</span>
+                            <span>через 3 дня</span>
+                        </li>
+                        <li>
+                            <span>Уровни изоляции транзакций</span>
+                            <span>через 14 дней</span>
+                        </li>
+                    </ul>
+                    <div class="review-card__footer">
+                        <span>Выучено 34</span>
+                        <span>Просрочено 2</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Final CTA ===== -->
+        <section class="section-card final-cta" aria-labelledby="final-cta-title">
+            <div class="final-cta__content">
+                <h2 id="final-cta-title" class="section-title">Начни готовиться к Java-собеседованию сегодня</h2>
+                <p class="final-cta__subtitle">
+                    Первый шаг — не идеальный план, а первый вопрос. Открой тренажёр и ответь на вопрос, который может
+                    встретиться на собеседовании.
+                </p>
+                <div class="final-cta__actions">
+                    <a href="auth.html?mode=register" class="button button--primary">Начать бесплатно<span
+                            class="button__icon" aria-hidden="true">→</span></a>
+                </div>
+                <p class="final-cta__note">Без карты. Первый вопрос — через минуту.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="footer">
+        <div class="footer__inner">
+            <div class="footer__brand">
+                <a class="footer__brand-link" href="landing-page.html"
+                   aria-label="Java Interview Prep — JIP — на главную">
+                    <img class="footer__logo" src="logo.svg" alt="" width="146" height="48">
+                    <span class="footer__brand-name">Java Interview Prep <span
+                            class="footer__brand-short">— JIP</span></span>
+                </a>
+                <p class="footer__tagline">Подготовка к Java-собеседованию через вопросы, разбор и повторение.</p>
+            </div>
+
+            <div class="footer__columns">
+                <div class="footer__column">
+                    <h2>Продукт</h2>
+                    <a class="footer__link" href="/topics">База вопросов</a>
+                    <a class="footer__link" href="#how-it-works">Как это работает</a>
+                    <a class="footer__link" href="#question-types">Что тренируем</a>
+                    <a class="footer__link" href="#diagnostic">Проверка знаний</a>
+                </div>
+
+                <div class="footer__column">
+                    <h2>Подготовка</h2>
+                    <a class="footer__link" href="/topics/java-core">Java Core</a>
+                    <a class="footer__link" href="/topics/spring">Spring</a>
+                    <a class="footer__link" href="/topics/sql">SQL</a>
+                    <a class="footer__link" href="/topics/architecture">Архитектура</a>
+                    <a class="footer__link" href="/topics/patterns">Паттерны</a>
+                </div>
+
+                <div class="footer__column">
+                    <h2>Компания</h2>
+                    <a class="footer__link" href="/blog">Блог</a>
+                    <span class="footer__link footer__link--soon">О проекте <span class="badge">скоро</span></span>
+                    <span class="footer__link footer__link--soon">Контакты <span class="badge">скоро</span></span>
+                    <span class="footer__link footer__link--soon">Политика конфиденциальности <span
+                            class="badge">скоро</span></span>
+                    <span class="footer__link footer__link--soon">Условия использования <span
+                            class="badge">скоро</span></span>
+                </div>
+            </div>
+
+            <div class="footer__bottom">
+                <span>© 2026 Java Interview Prep — JIP</span>
+                <span>Не является официальным ресурсом Oracle.</span>
+            </div>
+        </div>
+    </footer>
+</div>
+</body>
+</html>

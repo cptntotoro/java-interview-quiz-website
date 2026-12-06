@@ -28,15 +28,22 @@ public class QuestionArchiveRepository {
     /**
      * Архивировать вопросы темы, отсутствующие в импортированном снимке
      *
+     * <p>Запоминает статус до архивации и идентификатор операции, чтобы
+     * архивацию можно было откатить, не угадывая исходное состояние
+     *
      * @param topicUuid     UUID темы
      * @param importedSlugs слаги вопросов из Excel
+     * @param operationId   идентификатор операции архивации
      * @param updatedAt     время обновления
      * @return количество архивированных вопросов
      */
-    public int archiveMissingQuestions(UUID topicUuid, Collection<String> importedSlugs, Instant updatedAt) {
+    public int archiveMissingQuestions(UUID topicUuid, Collection<String> importedSlugs,
+                                       UUID operationId, Instant updatedAt) {
         String sql = """
                 UPDATE question
-                SET status = 'ARCHIVED',
+                SET archived_from_status = status,
+                    archive_operation_uuid = :operationId,
+                    status = 'ARCHIVED',
                     updated_at = :updatedAt
                 WHERE topic_uuid = :topicUuid
                   AND status <> 'ARCHIVED'
@@ -50,6 +57,7 @@ public class QuestionArchiveRepository {
 
         JdbcClient.StatementSpec query = jdbcClient.sql(sql)
                 .param("topicUuid", topicUuid)
+                .param("operationId", operationId)
                 .param("updatedAt", Timestamp.from(updatedAt));
 
         if (importedSlugs != null && !importedSlugs.isEmpty()) {

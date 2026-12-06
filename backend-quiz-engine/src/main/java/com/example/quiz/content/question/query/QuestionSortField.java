@@ -2,20 +2,14 @@ package com.example.quiz.content.question.query;
 
 /**
  * Поля сортировки вопросов
+ *
+ * <p>Перечисление не знает о SQL: физические колонки выбирает слой репозитория.
  */
 public enum QuestionSortField {
 
-    UUID("q.uuid"),
-    SLUG("q.slug"),
-    LEVEL("q.level_id");
-
-    private final String sqlExpression;
-
-    QuestionSortField(String sqlExpression) {
-        this.sqlExpression = sqlExpression;
-    }
-
-    public String sqlExpression() {
-        return sqlExpression;
-    }
+    UUID,
+    SLUG,
+    LEVEL,
+    CREATED,
+    UPDATED
 }

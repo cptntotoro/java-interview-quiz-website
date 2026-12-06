@@ -2,11 +2,10 @@ package com.example.quiz.content.imports.question.model;
 
 import com.example.quiz.content.imports.dto.HasSlug;
 import com.example.quiz.content.question.entity.QuestionType;
-import com.example.quiz.content.question.structure.MatchingPairImportData;
+import com.example.quiz.content.question.structure.MatchingPairData;
 import lombok.Builder;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Строка импорта вопроса
@@ -24,13 +23,12 @@ import java.util.UUID;
  * @param orderingItems   элементы в правильном порядке для типа ORDERING
  * @param referenceAnswer эталонный ответ
  * @param explanation     объяснение
- * @param existingUuid    UUID существующего вопроса (null для новых)
  */
 @Builder
 public record QuestionImportRow(int rowNumber, String sheetName, String slug, String topicSlug, String question,
                                 QuestionType type, String levelCode, List<String> options, List<Integer> correctOptions,
-                                List<MatchingPairImportData> matchingPairs, List<String> orderingItems,
-                                String referenceAnswer, String explanation, UUID existingUuid) implements HasSlug {
+                                List<MatchingPairData> matchingPairs, List<String> orderingItems,
+                                String referenceAnswer, String explanation) implements HasSlug {
 
     /**
      * Получить номер строки для поддержки абстрактного ридера

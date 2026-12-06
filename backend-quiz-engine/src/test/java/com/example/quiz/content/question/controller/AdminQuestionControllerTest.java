@@ -246,6 +246,138 @@ class AdminQuestionControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("Пакетные операции и восстановление")
+    class BatchAndRestore {
+
+        @Test
+        @DisplayName("Создаёт вопросы пакетно и сохраняет порядок")
+        void shouldCreateBatch() throws Exception {
+            UUID java = insertTopic("java");
+
+            String request = """
+                    {
+                      "questions": [
+                        {
+                          "topicUuid": "%s",
+                          "slug": "batch-1",
+                          "question": "First?",
+                          "referenceAnswer": "Answer",
+                          "type": "FREE_TEXT",
+                          "levelId": 1
+                        },
+                        {
+                          "topicUuid": "%s",
+                          "slug": "batch-2",
+                          "question": "Second?",
+                          "referenceAnswer": "Answer",
+                          "type": "FREE_TEXT",
+                          "levelId": 1
+                        }
+                      ]
+                    }
+                    """.formatted(java, java);
+
+            mockMvc.perform(post("/api/v1/admin/questions/batch")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.questions", hasSize(2)))
+                    .andExpect(jsonPath("$.questions[*].slug").value(contains("batch-1", "batch-2")))
+                    .andExpect(jsonPath("$.questions[*].status").value(contains("DRAFT", "DRAFT")));
+        }
+
+        @Test
+        @DisplayName("Публикует вопросы пакетно")
+        void shouldPublishBatch() throws Exception {
+            UUID java = insertTopic("java");
+            UUID first = insertQuestion(java, "batch-1", ContentStatus.DRAFT);
+            UUID second = insertQuestion(java, "batch-2", ContentStatus.DRAFT);
+
+            String request = """
+                    {"uuids": ["%s", "%s"]}
+                    """.formatted(first, second);
+
+            mockMvc.perform(post("/api/v1/admin/questions/batch/publish")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.questions", hasSize(2)))
+                    .andExpect(jsonPath("$.questions[*].status")
+                            .value(contains("PUBLISHED", "PUBLISHED")));
+        }
+
+        @Test
+        @DisplayName("Публикует черновик")
+        void shouldPublishDraft() throws Exception {
+            UUID java = insertTopic("java");
+            UUID question = insertQuestion(java, "q1", ContentStatus.DRAFT);
+
+            mockMvc.perform(patch("/api/v1/admin/questions/{uuid}/publish", question))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                    .andExpect(jsonPath("$.publishedAt").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("Архивирует черновик")
+        void shouldArchiveDraft() throws Exception {
+            UUID java = insertTopic("java");
+            UUID question = insertQuestion(java, "q1", ContentStatus.DRAFT);
+
+            mockMvc.perform(patch("/api/v1/admin/questions/{uuid}/archive", question))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("ARCHIVED"));
+        }
+
+        @Test
+        @DisplayName("Восстанавливает архивный вопрос")
+        void shouldRestoreArchived() throws Exception {
+            UUID java = insertTopic("java");
+            UUID question = insertArchivedQuestion(java, "q1", ContentStatus.DRAFT);
+
+            mockMvc.perform(patch("/api/v1/admin/questions/{uuid}/restore", question))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("DRAFT"));
+        }
+
+        @Test
+        @DisplayName("Обновляет вопрос")
+        void shouldUpdateQuestion() throws Exception {
+            UUID java = insertTopic("java");
+            UUID question = insertQuestion(java, "q1", ContentStatus.DRAFT);
+
+            String request = """
+                    {
+                      "topicUuid": "%s",
+                      "question": "Updated question?",
+                      "referenceAnswer": "Updated answer",
+                      "type": "FREE_TEXT",
+                      "levelId": 2
+                    }
+                    """.formatted(java);
+
+            mockMvc.perform(put("/api/v1/admin/questions/{uuid}", question)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.question").value("Updated question?"))
+                    .andExpect(jsonPath("$.levelId").value(2))
+                    .andExpect(jsonPath("$.status").value("DRAFT"));
+        }
+
+        @Test
+        @DisplayName("Возвращает 409 при восстановлении неархивного вопроса")
+        void shouldReturnConflictWhenRestoringNonArchived() throws Exception {
+            UUID java = insertTopic("java");
+            UUID question = insertQuestion(java, "q1", ContentStatus.DRAFT);
+
+            mockMvc.perform(patch("/api/v1/admin/questions/{uuid}/restore", question))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409));
+        }
+    }
+
     private UUID insertTopic(String slug) {
         UUID uuid = UUID.randomUUID();
         Timestamp now = Timestamp.from(FIXED_NOW);
@@ -284,6 +416,32 @@ class AdminQuestionControllerTest {
                 .param(status.name())
                 .param(now)
                 .param(now)
+                .update();
+
+        return uuid;
+    }
+
+    private UUID insertArchivedQuestion(UUID topicUuid, String slug, ContentStatus archivedFrom) {
+        UUID uuid = UUID.randomUUID();
+        Timestamp now = Timestamp.from(FIXED_NOW);
+
+        jdbcClient.sql("""
+                        INSERT INTO question (uuid, topic_uuid, slug, question, reference_answer,
+                                              explanation, question_type, level_id, status,
+                                              created_at, updated_at, published_at,
+                                              archived_from_status, archive_operation_uuid)
+                        VALUES (CAST(? AS UUID), CAST(? AS UUID), ?, ?, 'Answer', 'Explanation',
+                                'FREE_TEXT', 1, 'ARCHIVED', ?, ?, NULL,
+                                ?, CAST(? AS UUID))
+                        """)
+                .param(uuid.toString())
+                .param(topicUuid.toString())
+                .param(slug)
+                .param("Question " + slug)
+                .param(now)
+                .param(now)
+                .param(archivedFrom.name())
+                .param(UUID.randomUUID().toString())
                 .update();
 
         return uuid;

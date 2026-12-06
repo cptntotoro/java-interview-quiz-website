@@ -1,16 +1,19 @@
 # Quiz Backend — Java Interview Quiz Engine
 
-Сервис для подготовки к техническим интервью на Java. Вопросы с иерархическими темами, разными типами ответов и системой уровней сложности.
+Сервис для подготовки к техническим интервью на Java. Вопросы с иерархическими темами, разными типами ответов и системой
+уровней сложности.
 
 ---
 
 ## 🚀 Основные фичи
 
 ### Темы (Topics)
+
 - **Иерархическая структура** — неограниченная вложенность, хранится в closure-таблице `topic_path_map`
 - **Статусы контента** — `DRAFT → PUBLISHED → ARCHIVED`
 - **Строгая иерархия публикации** — тему нельзя опубликовать или переместить под неопубликованного/архивного родителя
-- **Каскадная архивация** — архивирует тему и всех `PUBLISHED`-потомков одной операцией; `DRAFT`-потомки не меняются
+- **Каскадная архивация** — архивирует тему и всех неархивных потомков (`DRAFT` и `PUBLISHED`) одной операцией; уже
+  архивные не меняются
 - **Откат архивации** — `restore` возвращает всю операцию архивации, а не один узел
 - **Дерево тем** — `GET /api/v1/admin/topics/tree?status=PUBLISHED` и `GET /api/v1/public/topics/tree`
 - **Публичное дерево без «сирот»** — показывает только темы с полностью опубликованной цепочкой предков
@@ -18,12 +21,15 @@
 - **Batch create** — массовое создание до 100 тем за запрос
 
 ### Вопросы (Questions)
-- **9 типов вопросов**: SELF_ASSESSMENT, FREE_TEXT, SINGLE_CHOICE, MULTIPLE_CHOICE, DEFINITION_TO_TERM, TRUE_FALSE, FIND_ERROR, MATCHING, ORDERING
+
+- **9 типов вопросов**: SELF_ASSESSMENT, FREE_TEXT, SINGLE_CHOICE, MULTIPLE_CHOICE, DEFINITION_TO_TERM, TRUE_FALSE,
+  FIND_ERROR, MATCHING, ORDERING
 - **Уровни сложности**: INTERN, JUNIOR, JUNIOR+, MIDDLE, SENIOR
 - **Варианты ответов**: опции, пары для matching, элементы для ordering
 - **Статусы**: DRAFT, PUBLISHED, ARCHIVED
 
 ### Импорт контента
+
 - **XML/CSV импорт** — загрузка вопросов и тем из файлов
 - **Валидация** — проверка структуры, slug, типов вопросов
 - **Batch processing** — обработка большими пакетами с jdbc batch_size=50
@@ -47,6 +53,7 @@ src/main/java/com/example/quiz/
 ## 🔧 Команды запуска
 
 ### Предварительные требования
+
 - Java 21+
 - PostgreSQL 14+
 - Docker (для БД)
@@ -101,15 +108,15 @@ mvn spring-boot:run
 
 ### Публичное API (`/api/v1/public/`)
 
-| Method | Path | Описание |
-|--------|------|----------|
-| `GET` | `/topics` | Все опубликованные темы без пагинации, с `questionCount` |
-| `GET` | `/topics/{slug}` | Тема по слагу (для breadcrumb), с `questionCount` |
-| `GET` | `/topics/tree` | **Дерево тем для навигации без пагинации** |
-| `GET` | `/questions` | Список вопросов |
-| `GET` | `/questions/{slug}` | Вопрос по слагу |
-| `GET` | `/questions/{slug}/answer` | Эталонный ответ и объяснение |
-| `GET` | `/questions/topics/{topicSlug}/questions` | Вопросы выбранной темы с пагинацией |
+| Method | Path                                      | Описание                                                 |
+|--------|-------------------------------------------|----------------------------------------------------------|
+| `GET`  | `/topics`                                 | Все опубликованные темы без пагинации, с `questionCount` |
+| `GET`  | `/topics/{slug}`                          | Тема по слагу (для breadcrumb), с `questionCount`        |
+| `GET`  | `/topics/tree`                            | Дерево тем для навигации без пагинации                   |
+| `GET`  | `/questions`                              | Список вопросов                                          |
+| `GET`  | `/questions/{slug}`                       | Вопрос по слагу                                          |
+| `GET`  | `/questions/{slug}/answer`                | Эталонный ответ и объяснение                             |
+| `GET`  | `/questions/topics/{topicSlug}/questions` | Вопросы выбранной темы с пагинацией                      |
 
 `questionCount` в публичном API — количество опубликованных вопросов **непосредственно в теме**.
 В админском дереве (`/api/v1/admin/topics/tree`) счётчик включает всё поддерево.
@@ -121,20 +128,20 @@ mvn spring-boot:run
 
 ### Админ API (`/api/v1/admin/`)
 
-| Method | Path | Описание |
-|--------|------|----------|
-| `GET` | `/topics?status=&page=&size=` | Пагинация тем |
-| `POST` | `/topics` | Создать тему |
-| `POST` | `/topics/batch` | Массовое создание (до 100) |
-| `PUT` | `/topics/{uuid}` | Обновить тему (перемещение под неопубликованного родителя запрещено для `PUBLISHED`) |
-| `PATCH` | `/topics/{uuid}/publish` | Опубликовать (все предки должны быть `PUBLISHED`) |
-| `PATCH` | `/topics/{uuid}/archive` | Каскадно архивировать тему и `PUBLISHED`-потомков, вернуть `operationId` |
-| `PATCH` | `/topics/{uuid}/restore` | Восстановить всю операцию архивации |
-| `GET` | `/topics/{uuid}/archive-impact` | Сколько опубликованных тем и вопросов скроется при архивации |
-| `GET` | `/topics/{uuid}` | Тема по UUID |
-| `GET` | `/topics/{uuid}/children` | Прямые дочерние темы |
-| `GET` | `/topics/tree?status=` | **Полное дерево тем** |
-| `POST` | `/questions/import` | Импорт вопросов из XML |
+| Method  | Path                            | Описание                                                                             |
+|---------|---------------------------------|--------------------------------------------------------------------------------------|
+| `GET`   | `/topics?status=&page=&size=`   | Пагинация тем                                                                        |
+| `POST`  | `/topics`                       | Создать тему                                                                         |
+| `POST`  | `/topics/batch`                 | Массовое создание (до 100)                                                           |
+| `PUT`   | `/topics/{uuid}`                | Обновить тему (перемещение под неопубликованного родителя запрещено для `PUBLISHED`) |
+| `PATCH` | `/topics/{uuid}/publish`        | Опубликовать (все предки должны быть `PUBLISHED`)                                    |
+| `PATCH` | `/topics/{uuid}/archive`        | Каскадно архивировать тему и всех неархивных потомков, вернуть `operationId`         |
+| `PATCH` | `/topics/{uuid}/restore`        | Восстановить всю операцию архивации                                                  |
+| `GET`   | `/topics/{uuid}/archive-impact` | Сколько опубликованных тем и вопросов скроется при архивации                         |
+| `GET`   | `/topics/{uuid}`                | Тема по UUID                                                                         |
+| `GET`   | `/topics/{uuid}/children`       | Прямые дочерние темы                                                                 |
+| `GET`   | `/topics/tree?status=`          | Полное дерево тем                                                                    |
+| `POST`  | `/questions/import`             | Импорт вопросов из XML                                                               |
 
 ---
 
@@ -166,12 +173,12 @@ curl http://localhost:8080/actuator/metrics
 
 ### Доступные endpoints
 
-| Endpoint | Описание |
-|----------|----------|
-| `/actuator/health` | Статус приложения (UP/DOWN) |
-| `/actuator/info` | Метаданные |
-| `/actuator/metrics` | Все метрики |
-| `/actuator/cache` | Статус кэшей |
+| Endpoint            | Описание                    |
+|---------------------|-----------------------------|
+| `/actuator/health`  | Статус приложения (UP/DOWN) |
+| `/actuator/info`    | Метаданные                  |
+| `/actuator/metrics` | Все метрики                 |
+| `/actuator/cache`   | Статус кэшей                |
 
 ---
 
@@ -179,7 +186,7 @@ curl http://localhost:8080/actuator/metrics
 
 Тесты интеграционные и работают против PostgreSQL (`@SpringBootTest` + Flyway).
 
-### Вариант 1. В Docker 
+### Вариант 1. В Docker
 
 ```
 cd backend-quiz-engine
@@ -210,6 +217,7 @@ mvn test "-Dtest=AdminTopicServiceTest"
 ## 🔑 Ключевые решения
 
 ### Closure Table
+
 - Иерархия хранится в `topic_path_map` (`ancestor_uuid`, `descendant_uuid`, `depth`)
 - `topic.parent_uuid` — только денормализованный указатель на прямого родителя
 - Триггер БД поддерживает связи при insert/update и переносит всё поддерево при смене родителя
@@ -217,24 +225,32 @@ mvn test "-Dtest=AdminTopicServiceTest"
 - Циклы запрещены на уровне БД (`ERRCODE 23514`), плюс `CHECK` запрещает тему быть своим родителем
 
 ### Видимость и публикация
-- `PUBLISHED`-тема обязана иметь полностью `PUBLISHED`-цепочку предков (проверка в сервисе + фильтр в публичных запросах через `topic_path_map`)
+
+- `PUBLISHED`-тема обязана иметь полностью `PUBLISHED`-цепочку предков (проверка в сервисе + фильтр в публичных запросах
+  через `topic_path_map`)
 - Перемещение `PUBLISHED`-темы под `DRAFT`/`ARCHIVED` родителя запрещено; перемещение под `PUBLISHED` разрешено
 - Публичные темы, вопросы и ответы не отдаются, если тема или любой её предок не `PUBLISHED`
 - Админское дерево сохраняет такие узлы в корне и объясняет причину через `OrphanReason`
 
 ### Архивация и восстановление
-- Архивация одной транзакцией переводит в `ARCHIVED` саму тему и всех `PUBLISHED`-потомков; `DRAFT`-потомки остаются без изменений
+
+- Архивация одной транзакцией переводит в `ARCHIVED` саму тему и всех неархивных потомков (`DRAFT` и `PUBLISHED`); уже
+  архивные не меняются
 - Все темы операции получают общий `archive_operation_uuid`, а исходный статус сохраняется в `archived_from_status`
-- `restore` по любому узлу операции восстанавливает все её темы; если после восстановления цепочка предков не опубликована, тема возвращается в `DRAFT`
+- `restore` по любому узлу операции восстанавливает все её темы; если после восстановления цепочка предков не
+  опубликована, тема возвращается в `DRAFT`
 - `archive-impact` показывает, сколько опубликованных тем и вопросов будет скрыто, — для подтверждения в админке
 
 ### Кэширование
+
 - **Caffeine** — in-memory cache, 50 записей, TTL 10 мин
 - **Ключи**: `public:PUBLISHED`, `admin:DRAFT`, `admin:PUBLISHED`, `admin:ARCHIVED`
-- **Invalidation**: после коммита транзакций create/update/publish/archive/restore (`@TransactionalEventListener(AFTER_COMMIT)`)
+- **Invalidation**: после коммита транзакций create/update/publish/archive/restore (
+  `@TransactionalEventListener(AFTER_COMMIT)`)
 - **Hit ratio**: >95% при типичной нагрузке
 
 ### Безопасность
+
 - Slug уникален глобально (VARCHAR(150), pattern `[a-z0-9_-]+`)
 - Защита от циклических ссылок в иерархии (сервис + триггер БД)
 - FK `ON DELETE SET NULL` — сироты становятся корнями

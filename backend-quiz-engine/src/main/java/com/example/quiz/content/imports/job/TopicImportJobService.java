@@ -11,6 +11,9 @@ import org.springframework.stereotype.Service;
 import java.io.ByteArrayInputStream;
 import java.util.UUID;
 
+/**
+ * Сервис управления задачами импорта тем
+ */
 @Slf4j
 @Service
 public class TopicImportJobService extends AbstractImportJobService {
@@ -35,14 +38,14 @@ public class TopicImportJobService extends AbstractImportJobService {
 
     @Override
     protected void executeImport(UUID jobUuid, ByteArrayInputStream inputStream, boolean archiveMissing) {
-        log.info("Начало выполнения задачи импорта тем: {}, archiveMissing={}", jobUuid, archiveMissing);
+        log.info("Начало выполнения задачи импорта тем: {}", jobUuid);
 
         try {
             ExcelReadResult<TopicImportRow> readResult = topicExcelReader.read(inputStream);
             log.info("Прочитано {} строк тем из {} валидных листов",
                     readResult.rows().size(), readResult.validSheets().size());
 
-            ImportResult result = topicImportService.importTopics(jobUuid, readResult, archiveMissing);
+            ImportResult result = topicImportService.importTopics(jobUuid, readResult);
             store.findById(jobUuid).ifPresent(state -> state.complete(result));
         } catch (Exception exception) {
             log.error("Ошибка импорта тем для задачи {}: {}", jobUuid, exception.getMessage());

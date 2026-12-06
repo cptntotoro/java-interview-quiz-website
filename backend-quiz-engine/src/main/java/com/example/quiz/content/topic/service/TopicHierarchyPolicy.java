@@ -1,5 +1,6 @@
 package com.example.quiz.content.topic.service;
 
+import com.example.quiz.common.exception.TopicNotFoundException;
 import com.example.quiz.content.common.ContentStatus;
 import com.example.quiz.content.topic.entity.Topic;
 import com.example.quiz.content.topic.repository.JpaTopicRepository;
@@ -46,8 +47,7 @@ public class TopicHierarchyPolicy {
      * @param uuid UUID темы
      * @throws IllegalStateException если хотя бы один предок не опубликован
      */
-    public void validateAncestorsPublished(UUID uuid) {
-        List<UUID> ancestorUuids = pathMapRepository.findAncestorUuids(uuid);
+    public void validateAncestorsPublished(UUID uuid) {        List<UUID> ancestorUuids = pathMapRepository.findAncestorUuids(uuid);
         if (ancestorUuids.isEmpty()) {
             return;
         }
@@ -167,5 +167,37 @@ public class TopicHierarchyPolicy {
         }
 
         return questionStatsRepository.countByTopicUuidsAndStatus(topicUuids, ContentStatus.PUBLISHED);
+    }
+
+    /**
+     * Загрузить тему или бросить 404
+     *
+     * @param uuid UUID темы
+     * @return тема
+     * @throws TopicNotFoundException если тема не найдена
+     */
+    public Topic requireTopic(UUID uuid) {
+        return jpaTopicRepository.findById(uuid)
+                .orElseThrow(() -> new TopicNotFoundException(uuid));
+    }
+
+    /**
+     * Получить слаги архивных предков темы
+     *
+     * @param uuid UUID темы
+     * @return отсортированные слаги архивных предков
+     */
+    public List<String> findArchivedAncestorSlugs(UUID uuid) {
+        List<UUID> ancestorUuids = pathMapRepository.findAncestorUuids(uuid);
+
+        if (ancestorUuids.isEmpty()) {
+            return List.of();
+        }
+
+        return jpaTopicRepository.findAllById(ancestorUuids).stream()
+                .filter(ancestor -> ancestor.getStatus() == ContentStatus.ARCHIVED)
+                .map(Topic::getSlug)
+                .sorted()
+                .toList();
     }
 }
